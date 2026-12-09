@@ -14,10 +14,17 @@ import {
   type Route,
   type SkippedFile,
   type StatusCounts,
+  type PackageRecord,
+  type UnifiedSymbol,
+  type Relationship,
+  type UnifiedUnresolvedReference,
+  type LanguageId,
 } from "./types.ts";
 import type { Role } from "../roles.ts";
 import type { AdapterFile } from "./adapters/types.ts";
 import { walkRepository, withinProject, type WalkResult } from "./walk.ts";
+import { isPythonFile, parsePythonSelection } from "./python.ts";
+import { getLanguageAdapter } from "./registry.ts";
 
 export type Selection = { root: string; walk: WalkResult };
 
@@ -37,6 +44,9 @@ export function selectFiles(directory: string): Selection {
 
 export function parseSelection({ root, walk }: Selection): ParseResult {
 
+  const pythonCandidates = walk.candidates.filter((candidate) => isPythonFile(candidate.path));
+  const python = parsePythonSelection(root, pythonCandidates);
+
   // Parsing only: no lib, no type resolution. Imports are resolved separately
   // so every outcome can be classified rather than left to the compiler.
   const project = new Project({
@@ -44,7 +54,7 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     skipFileDependencyResolution: true,
     compilerOptions: { allowJs: true, noLib: true, noResolve: true, types: [] },
   });
-  const sourceFiles = walk.candidates.map((candidate) => ({
+  const sourceFiles = walk.candidates.filter((candidate) => !isPythonFile(candidate.path)).map((candidate) => ({
     candidate,
     sourceFile: project.createSourceFile(candidate.absolutePath, candidate.content, { overwrite: true }),
   }));
@@ -77,15 +87,51 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
   });
 
   const coverage: Coverage["imports"] = {
-    total: emptyCounts(),
-    byKind: { import: emptyCounts(), "re-export": emptyCounts(), "dynamic-import": emptyCounts(), require: emptyCounts() },
-    external: { package: 0, builtin: 0, "outside-root": 0 },
+    total: {
+      seen: python.coverage.seen,
+      internal: python.coverage.internal,
+      external: python.coverage.external,
+      excluded: 0,
+      unresolved: python.coverage.unresolved,
+    },
+    byKind: {
+      import: {
+        seen: python.coverage.seen,
+        internal: python.coverage.internal,
+        external: python.coverage.external,
+        excluded: 0,
+        unresolved: python.coverage.unresolved,
+      },
+      "re-export": emptyCounts(),
+      "dynamic-import": emptyCounts(),
+      require: emptyCounts(),
+    },
+    external: { package: python.coverage.package, builtin: python.coverage.builtin, "outside-root": 0 },
     excluded: {},
     unresolvedByReason: {},
     unresolved: [],
   };
-  const rawEdges: Edge[] = [];
+  const rawEdges: Edge[] = [...python.edges];
   const exportsOf = new Map<string, string[]>();
+  const externalReferences: {
+    from: string;
+    specifier: string;
+    line: number;
+    kind: "builtin" | "package" | "outside-root";
+  }[] = [];
+
+  coverage.unresolvedByReason["ambiguous-module"] =
+    python.coverage.unresolvedByReason["ambiguous-module"] ?? 0;
+  for (const reference of python.coverage.unresolvedReferences) {
+    coverage.unresolved.push({
+      from: reference.from,
+      specifier: reference.specifier,
+      kind: "import",
+      line: reference.line,
+      reason: reference.reason,
+      detail: reference.detail,
+    });
+  }
 
   for (const { candidate, sourceFile } of parsed) {
     exportsOf.set(candidate.path, extractExports(sourceFile));
@@ -117,6 +163,12 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
           break;
         case "external":
           coverage.external[outcome.external]++;
+          externalReferences.push({
+            from: candidate.path,
+            specifier,
+            line: found.line,
+            kind: outcome.external,
+          });
           break;
         case "excluded":
           coverage.excluded[outcome.reason] = (coverage.excluded[outcome.reason] ?? 0) + 1;
@@ -137,10 +189,20 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
   }
 
   const edges = dedupeEdges(rawEdges);
-  const paths = parsed.map((entry) => entry.candidate.path);
+  const paths = [
+    ...parsed.map((entry) => entry.candidate.path),
+    ...pythonCandidates.map((candidate) => candidate.path),
+  ];
   const fan = fanCounts(paths, edges);
   const conventions = applyAdapters(walk, parsed, skipped);
-  const files: ParsedFile[] = parsed
+  const pythonExports = new Map<string, string[]>();
+  for (const symbol of python.symbols) {
+    if (symbol.kind === "module" || symbol.kind === "package" || symbol.name.startsWith("_")) continue;
+    const names = pythonExports.get(symbol.file) ?? [];
+    names.push(symbol.name);
+    pythonExports.set(symbol.file, [...new Set(names)]);
+  }
+  const javascriptFiles: ParsedFile[] = parsed
     .map(({ candidate }) => ({
       path: candidate.path,
       module: candidate.module,
@@ -153,11 +215,97 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
       role: conventions.roles.get(candidate.path) ?? null,
       exports: exportsOf.get(candidate.path) ?? [],
     }))
-    .sort((a, b) => a.path.localeCompare(b.path));
+    ;
+  const pythonFiles: ParsedFile[] = pythonCandidates.map((candidate) => ({
+    path: candidate.path,
+    module: candidate.module,
+    lines: candidate.lines,
+    bytes: candidate.bytes,
+    hash: candidate.hash,
+    fanIn: fan.get(candidate.path)?.fanIn ?? 0,
+    fanOut: fan.get(candidate.path)?.fanOut ?? 0,
+    reachedBy: candidate.reachedBy,
+    role: null,
+    exports: pythonExports.get(candidate.path) ?? [],
+  }));
+  const files = [...javascriptFiles, ...pythonFiles].sort((a, b) => a.path.localeCompare(b.path));
 
   if (files.length + skipped.length !== walk.found) {
     throw new Error(`Coverage doesn't add up: found ${walk.found}, parsed ${files.length}, skipped ${skipped.length}`);
   }
+
+  const directories = [...new Set(files.map((file) => file.module))]
+    .sort((a, b) => a.localeCompare(b))
+    .map((directory) => ({ path: directory }));
+  const packages: PackageRecord[] = [];
+  for (const project of walk.projects) {
+    packages.push({
+      path: project.path,
+      language: "typescript",
+      name: null,
+      frameworks: [project.adapter],
+      entryPoints: [],
+    });
+  }
+  for (const project of python.projects) {
+    packages.push({
+      path: project.path,
+      language: "python",
+      name: null,
+      frameworks: project.frameworks,
+      entryPoints: project.entryPoints,
+    });
+  }
+  const unifiedSymbols: UnifiedSymbol[] = python.symbols.map((symbol) => ({
+    name: symbol.name,
+    qualifiedName: `${symbol.file}:${symbol.name}`,
+    kind: symbol.kind,
+    language: "python",
+    location: { file: symbol.file, line: symbol.line, endLine: symbol.endLine },
+    exported: !symbol.name.startsWith("_"),
+    evidence: [...symbol.decorators, ...symbol.bases, ...symbol.annotations],
+  }));
+  const relationships: Relationship[] = [];
+  for (const edge of edges) {
+    relationships.push({
+      from: edge.source,
+      to: edge.target,
+      kind: "import",
+      status: "resolved",
+      language: languageIdForFile(edge.source),
+      location: { file: edge.source, line: edge.line, endLine: edge.line },
+      evidence: edge.specifier,
+    });
+  }
+  for (const reference of externalReferences) {
+    relationships.push({
+      from: reference.from,
+      to: null,
+      kind: "import",
+      status: "external",
+      language: languageIdForFile(reference.from),
+      location: { file: reference.from, line: reference.line, endLine: reference.line },
+      evidence: reference.specifier,
+    });
+  }
+  for (const reference of python.coverage.externalReferences) {
+    relationships.push({
+      from: reference.from,
+      to: null,
+      kind: "import",
+      status: "external",
+      language: "python",
+      location: { file: reference.from, line: reference.line, endLine: reference.line },
+      evidence: reference.specifier,
+    });
+  }
+  const unresolvedReferences: UnifiedUnresolvedReference[] = python.coverage.unresolvedReferences.map((reference) => ({
+    from: reference.from,
+    specifier: reference.specifier,
+    status: "ambiguous",
+    reason: reference.detail,
+    location: { file: reference.from, line: reference.line, endLine: reference.line },
+  }));
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -165,7 +313,9 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     projects: walk.projects,
     files,
     edges,
-    routes: conventions.routes,
+    routes: [...conventions.routes, ...python.routes].sort(
+      (a, b) => a.pattern.localeCompare(b.pattern) || a.method.localeCompare(b.method) || a.file.localeCompare(b.file),
+    ),
     coverage: {
       ingestion: {
         languages: walk.ingestion.languages,
@@ -181,10 +331,28 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
         excludedDirectories: walk.excludedDirectories,
       },
       imports: coverage,
-      routes: { omitted: conventions.omitted, withheld: conventions.withheld },
+      routes: {
+        omitted: [...conventions.omitted, ...python.omittedRoutes],
+        withheld: [...conventions.withheld, ...python.withheldRoutes],
+      },
     },
     configs: resolver.configs(),
+    symbols: python.symbols,
+    pythonProjects: python.projects,
+    analysis: {
+      directories,
+      packages,
+      symbols: unifiedSymbols,
+      relationships,
+      unresolvedReferences,
+    },
   };
+}
+
+function languageIdForFile(filePath: string): LanguageId {
+  const id = getLanguageAdapter(filePath)?.id;
+  if (id === "typescript" || id === "javascript" || id === "python") return id;
+  return "unknown";
 }
 
 // Each project's adapter is asked about its own files, by project-relative

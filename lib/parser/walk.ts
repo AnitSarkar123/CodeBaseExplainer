@@ -5,7 +5,10 @@ import { fallbackAdapter } from "./adapters/fallback.ts";
 import { selectAdapter, type FrameworkAdapter } from "./adapters/index.ts";
 import type { ExcludedDirectory, Project, SkippedFile } from "./types.ts";
 
-export const CODE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
+export const CODE_EXTENSIONS = [
+  ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+  ".py", ".pyi",
+];
 const DECLARATION = /\.d\.(ts|mts|cts)$|\.d\.[^/.]+\.ts$/;
 
 // Generated bundles and vendored blobs run past this; hand-written modules don't.
@@ -115,9 +118,17 @@ export function walkRepository(root: string): WalkResult {
     // parent's project and keeps its conventions.
     let project = parent;
     const manifest = entries.find((entry) => entry.isFile() && entry.name === "package.json");
-    if (!parent || manifest) {
+    const pythonManifest = entries.find((entry) =>
+      entry.isFile() && (
+        entry.name === "pyproject.toml" ||
+        entry.name === "setup.cfg" ||
+        entry.name === "setup.py"
+      ),
+    );
+    if (!parent || manifest || pythonManifest) {
       const pkg = manifest ? readPackage(path.join(absoluteDir, manifest.name)) : null;
       if (manifest) packageManifestCount++;
+      if (pythonManifest) packageManifestCount++;
       if (pkg?.name) result.workspacePackages.add(pkg.name);
       const adapter = selectAdapter({ dir: absoluteDir, dependencies: pkg?.dependencies ?? new Set() });
       if (!parent || adapter !== fallbackAdapter) {
@@ -190,6 +201,7 @@ function languageFor(fileName: string): string | null {
   const extension = path.extname(fileName).toLowerCase();
   if ([`.ts`, `.tsx`, `.mts`, `.cts`].includes(extension)) return "TypeScript";
   if ([`.js`, `.jsx`, `.mjs`, `.cjs`].includes(extension)) return "JavaScript";
+  if ([`.py`, `.pyi`].includes(extension)) return "Python";
   return null;
 }
 

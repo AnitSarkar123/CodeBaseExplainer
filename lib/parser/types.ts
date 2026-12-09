@@ -3,7 +3,7 @@
 
 import type { Role } from "../roles.ts";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 export type EdgeKind = "import" | "re-export" | "dynamic-import" | "require";
 
@@ -81,6 +81,111 @@ export type SkipReason =
   | "syntax-error"
   | "unreadable";
 
+export type PythonSymbolKind =
+  | "module"
+  | "package"
+  | "function"
+  | "async-function"
+  | "class"
+  | "method"
+  | "variable";
+
+export type PythonSymbol = {
+  name: string;
+  kind: PythonSymbolKind;
+  file: string;
+  line: number;
+  endLine: number;
+  decorators: string[];
+  bases: string[];
+  annotations: string[];
+};
+
+export type PythonProject = {
+  path: string;
+  frameworks: string[];
+  entryPoints: string[];
+};
+
+export type LanguageId =
+  | "typescript"
+  | "javascript"
+  | "python"
+  | "unknown";
+
+export type SourceLocation = {
+  file: string;
+  line: number;
+  endLine: number | null;
+};
+
+export type UnifiedSymbolKind =
+  | "module"
+  | "package"
+  | "directory"
+  | "function"
+  | "async-function"
+  | "class"
+  | "method"
+  | "interface"
+  | "variable"
+  | "parameter";
+
+export type UnifiedSymbol = {
+  name: string;
+  qualifiedName: string;
+  kind: UnifiedSymbolKind;
+  language: LanguageId;
+  location: SourceLocation;
+  exported: boolean;
+  evidence: string[];
+};
+
+export type RelationshipStatus =
+  | "resolved"
+  | "possible"
+  | "ambiguous"
+  | "external"
+  | "unresolved";
+
+export type Relationship = {
+  from: string;
+  to: string | null;
+  kind: "import" | "export" | "inheritance" | "call" | "reference";
+  status: RelationshipStatus;
+  language: LanguageId;
+  location: SourceLocation;
+  evidence: string;
+};
+
+export type DirectoryRecord = {
+  path: string;
+};
+
+export type PackageRecord = {
+  path: string;
+  language: LanguageId;
+  name: string | null;
+  frameworks: string[];
+  entryPoints: string[];
+};
+
+export type UnifiedUnresolvedReference = {
+  from: string;
+  specifier: string;
+  status: "possible" | "ambiguous" | "unresolved";
+  reason: string;
+  location: SourceLocation;
+};
+
+export type UnifiedAnalysisSchema = {
+  directories: DirectoryRecord[];
+  packages: PackageRecord[];
+  symbols: UnifiedSymbol[];
+  relationships: Relationship[];
+  unresolvedReferences: UnifiedUnresolvedReference[];
+};
+
 export type SkippedFile = {
   path: string;
   reason: SkipReason;
@@ -107,7 +212,8 @@ export type UnresolvedReason =
   | "directory-without-index"
   | "alias-target-not-found"
   | "workspace-package-not-linked"
-  | "subpath-import-not-found";
+  | "subpath-import-not-found"
+  | "ambiguous-module";
 
 export type ImportStatus =
   | { status: "internal"; target: string }
@@ -183,4 +289,7 @@ export type ParseResult = {
   routes: Route[];
   coverage: Coverage;
   configs: ConfigReport[];
+  symbols: PythonSymbol[];
+  pythonProjects: PythonProject[];
+  analysis: UnifiedAnalysisSchema;
 };

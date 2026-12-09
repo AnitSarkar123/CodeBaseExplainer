@@ -11,6 +11,13 @@ import {
   type OmittedRoute,
   type ParseResult,
   type ParsedFile,
+  type PythonProject,
+  type PythonSymbol,
+  type PythonSymbolKind,
+  type UnifiedAnalysisSchema,
+  type UnifiedSymbolKind,
+  type RelationshipStatus,
+  type LanguageId,
   type Project,
   type Route,
   type SkippedFile,
@@ -35,6 +42,20 @@ const UNRESOLVED_REASONS: readonly UnresolvedReason[] = [
   "alias-target-not-found",
   "workspace-package-not-linked",
   "subpath-import-not-found",
+  "ambiguous-module",
+];
+const PYTHON_SYMBOL_KINDS: readonly PythonSymbolKind[] = [
+  "module", "package", "function", "async-function", "class", "method", "variable",
+];
+const UNIFIED_SYMBOL_KINDS: readonly UnifiedSymbolKind[] = [
+  "module", "package", "directory", "function", "async-function", "class", "method",
+  "interface", "variable", "parameter",
+];
+const RELATIONSHIP_STATUSES: readonly RelationshipStatus[] = [
+  "resolved", "possible", "ambiguous", "external", "unresolved",
+];
+const LANGUAGE_IDS: readonly LanguageId[] = [
+  "typescript", "javascript", "python", "unknown",
 ];
 
 export function serializeParseResult(result: ParseResult): string {
@@ -60,6 +81,9 @@ export function validateParseResult(value: unknown): ParseResult {
     routes: array(o.routes, "$.routes", route),
     coverage: coverage(o.coverage, "$.coverage"),
     configs: array(o.configs, "$.configs", configReport),
+    symbols: array(o.symbols, "$.symbols", pythonSymbol),
+    pythonProjects: array(o.pythonProjects, "$.pythonProjects", pythonProject),
+    analysis: unifiedAnalysis(o.analysis, "$.analysis"),
   };
 
   // Structural guarantees the rest of the app relies on, checked rather than trusted.
@@ -123,6 +147,98 @@ function withheldRoutes(value: unknown, at: string): WithheldRoutes {
 function project(value: unknown, at: string): Project {
   const o = object(value, at);
   return { path: string(o.path, `${at}.path`), adapter: string(o.adapter, `${at}.adapter`) };
+}
+
+function unifiedAnalysis(value: unknown, at: string): UnifiedAnalysisSchema {
+  const o = object(value, at);
+  return {
+    directories: array(o.directories, `${at}.directories`, (item, itemAt) => {
+      const directory = object(item, itemAt);
+      return { path: string(directory.path, `${itemAt}.path`) };
+    }),
+    packages: array(o.packages, `${at}.packages`, (item, itemAt) => {
+      const pkg = object(item, itemAt);
+      return {
+        path: string(pkg.path, `${itemAt}.path`),
+        language: oneOf<LanguageId>(pkg.language, `${itemAt}.language`, LANGUAGE_IDS),
+        name: pkg.name === null ? null : string(pkg.name, `${itemAt}.name`),
+        frameworks: array(pkg.frameworks, `${itemAt}.frameworks`, string),
+        entryPoints: array(pkg.entryPoints, `${itemAt}.entryPoints`, string),
+      };
+    }),
+    symbols: array(o.symbols, `${at}.symbols`, (item, itemAt) => {
+      const symbol = object(item, itemAt);
+      const location = object(symbol.location, `${itemAt}.location`);
+      return {
+        name: string(symbol.name, `${itemAt}.name`),
+        qualifiedName: string(symbol.qualifiedName, `${itemAt}.qualifiedName`),
+        kind: oneOf(symbol.kind, `${itemAt}.kind`, UNIFIED_SYMBOL_KINDS),
+        language: oneOf<LanguageId>(symbol.language, `${itemAt}.language`, LANGUAGE_IDS),
+        location: {
+          file: string(location.file, `${itemAt}.location.file`),
+          line: count(location.line, `${itemAt}.location.line`),
+          endLine: location.endLine === null ? null : count(location.endLine, `${itemAt}.location.endLine`),
+        },
+        exported: boolean(symbol.exported, `${itemAt}.exported`),
+        evidence: array(symbol.evidence, `${itemAt}.evidence`, string),
+      };
+    }),
+    relationships: array(o.relationships, `${at}.relationships`, (item, itemAt) => {
+      const relationship = object(item, itemAt);
+      const location = object(relationship.location, `${itemAt}.location`);
+      return {
+        from: string(relationship.from, `${itemAt}.from`),
+        to: relationship.to === null ? null : string(relationship.to, `${itemAt}.to`),
+        kind: oneOf(relationship.kind, `${itemAt}.kind`, ["import", "export", "inheritance", "call", "reference"]),
+        status: oneOf(relationship.status, `${itemAt}.status`, RELATIONSHIP_STATUSES),
+        language: oneOf<LanguageId>(relationship.language, `${itemAt}.language`, LANGUAGE_IDS),
+        location: {
+          file: string(location.file, `${itemAt}.location.file`),
+          line: count(location.line, `${itemAt}.location.line`),
+          endLine: location.endLine === null ? null : count(location.endLine, `${itemAt}.location.endLine`),
+        },
+        evidence: string(relationship.evidence, `${itemAt}.evidence`),
+      };
+    }),
+    unresolvedReferences: array(o.unresolvedReferences, `${at}.unresolvedReferences`, (item, itemAt) => {
+      const reference = object(item, itemAt);
+      const location = object(reference.location, `${itemAt}.location`);
+      return {
+        from: string(reference.from, `${itemAt}.from`),
+        specifier: string(reference.specifier, `${itemAt}.specifier`),
+        status: oneOf(reference.status, `${itemAt}.status`, ["possible", "ambiguous", "unresolved"]),
+        reason: string(reference.reason, `${itemAt}.reason`),
+        location: {
+          file: string(location.file, `${itemAt}.location.file`),
+          line: count(location.line, `${itemAt}.location.line`),
+          endLine: location.endLine === null ? null : count(location.endLine, `${itemAt}.location.endLine`),
+        },
+      };
+    }),
+  };
+}
+
+function pythonSymbol(value: unknown, at: string): PythonSymbol {
+  const o = object(value, at);
+  return {
+    name: string(o.name, `${at}.name`),
+    kind: oneOf(o.kind, `${at}.kind`, PYTHON_SYMBOL_KINDS),
+    file: string(o.file, `${at}.file`),
+    line: count(o.line, `${at}.line`),
+    endLine: count(o.endLine, `${at}.endLine`),
+    decorators: array(o.decorators, `${at}.decorators`, string),
+    bases: array(o.bases, `${at}.bases`, string),
+    annotations: array(o.annotations, `${at}.annotations`, string),
+  };
+}
+
+function pythonProject(value: unknown, at: string): PythonProject {
+  const o = object(value, at);
+  return {
+    path: string(o.path, `${at}.path`),
+    frameworks: array(o.frameworks, `${at}.frameworks`, string),
+    entryPoints: array(o.entryPoints, `${at}.entryPoints`, string),
+  };
 }
 
 function edge(value: unknown, at: string): Edge {
