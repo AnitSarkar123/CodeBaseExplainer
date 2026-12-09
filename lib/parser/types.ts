@@ -3,7 +3,7 @@
 
 import type { Role } from "../roles.ts";
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 export type EdgeKind = "import" | "re-export" | "dynamic-import" | "require";
 
@@ -92,10 +92,12 @@ export type PythonSymbolKind =
 
 export type PythonSymbol = {
   name: string;
+  qualifiedName: string;
   kind: PythonSymbolKind;
   file: string;
   line: number;
   endLine: number;
+  exported: boolean;
   decorators: string[];
   bases: string[];
   annotations: string[];
@@ -103,6 +105,8 @@ export type PythonSymbol = {
 
 export type PythonProject = {
   path: string;
+  name: string | null;
+  dependencies: string[];
   frameworks: string[];
   entryPoints: string[];
 };
@@ -208,6 +212,7 @@ export type ExcludedReason =
 export type UnresolvedReason =
   | "non-literal-dynamic-import"
   | "non-literal-require"
+  | "python-module-not-found"
   | "file-not-found"
   | "directory-without-index"
   | "alias-target-not-found"

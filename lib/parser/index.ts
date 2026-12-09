@@ -28,7 +28,7 @@ import { getLanguageAdapter } from "./registry.ts";
 
 export type Selection = { root: string; walk: WalkResult };
 
-export function parseRepository(directory: string): ParseResult {
+export async function parseRepository(directory: string): Promise<ParseResult> {
   return parseSelection(selectFiles(directory));
 }
 
@@ -42,10 +42,9 @@ export function selectFiles(directory: string): Selection {
   return { root, walk: walkRepository(root) };
 }
 
-export function parseSelection({ root, walk }: Selection): ParseResult {
-
+export async function parseSelection({ root, walk }: Selection): Promise<ParseResult> {
   const pythonCandidates = walk.candidates.filter((candidate) => isPythonFile(candidate.path));
-  const python = parsePythonSelection(root, pythonCandidates);
+  const python = await parsePythonSelection(root, pythonCandidates);
 
   // Parsing only: no lib, no type resolution. Imports are resolved separately
   // so every outcome can be classified rather than left to the compiler.
@@ -120,9 +119,9 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     kind: "builtin" | "package" | "outside-root";
   }[] = [];
 
-  coverage.unresolvedByReason["ambiguous-module"] =
-    python.coverage.unresolvedByReason["ambiguous-module"] ?? 0;
   for (const reference of python.coverage.unresolvedReferences) {
+    coverage.unresolvedByReason[reference.reason] =
+      (coverage.unresolvedByReason[reference.reason] ?? 0) + 1;
     coverage.unresolved.push({
       from: reference.from,
       specifier: reference.specifier,
@@ -197,7 +196,7 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
   const conventions = applyAdapters(walk, parsed, skipped);
   const pythonExports = new Map<string, string[]>();
   for (const symbol of python.symbols) {
-    if (symbol.kind === "module" || symbol.kind === "package" || symbol.name.startsWith("_")) continue;
+    if (!symbol.exported || symbol.kind === "module" || symbol.kind === "package" || symbol.kind === "method") continue;
     const names = pythonExports.get(symbol.file) ?? [];
     names.push(symbol.name);
     pythonExports.set(symbol.file, [...new Set(names)]);
@@ -251,22 +250,22 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     packages.push({
       path: project.path,
       language: "python",
-      name: null,
+      name: project.name,
       frameworks: project.frameworks,
       entryPoints: project.entryPoints,
     });
   }
   const unifiedSymbols: UnifiedSymbol[] = python.symbols.map((symbol) => ({
     name: symbol.name,
-    qualifiedName: `${symbol.file}:${symbol.name}`,
+    qualifiedName: symbol.qualifiedName,
     kind: symbol.kind,
     language: "python",
     location: { file: symbol.file, line: symbol.line, endLine: symbol.endLine },
-    exported: !symbol.name.startsWith("_"),
+    exported: symbol.exported,
     evidence: [...symbol.decorators, ...symbol.bases, ...symbol.annotations],
   }));
-  const relationships: Relationship[] = [];
-  for (const edge of edges) {
+  const relationships: Relationship[] = [...python.relationships];
+  for (const edge of edges.filter((item) => !isPythonFile(item.source))) {
     relationships.push({
       from: edge.source,
       to: edge.target,
@@ -288,21 +287,10 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
       evidence: reference.specifier,
     });
   }
-  for (const reference of python.coverage.externalReferences) {
-    relationships.push({
-      from: reference.from,
-      to: null,
-      kind: "import",
-      status: "external",
-      language: "python",
-      location: { file: reference.from, line: reference.line, endLine: reference.line },
-      evidence: reference.specifier,
-    });
-  }
   const unresolvedReferences: UnifiedUnresolvedReference[] = python.coverage.unresolvedReferences.map((reference) => ({
     from: reference.from,
     specifier: reference.specifier,
-    status: "ambiguous",
+    status: reference.status,
     reason: reference.detail,
     location: { file: reference.from, line: reference.line, endLine: reference.line },
   }));

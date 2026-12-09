@@ -41,7 +41,7 @@ const ADAPTERS: LanguageAdapter[] = [
     id: "python",
     displayName: "Python",
     extensions: [".py", ".pyi"],
-    engine: "line-static",
+    engine: "tree-sitter-wasm",
     detect: (filePath) => filePath.endsWith(".py") || filePath.endsWith(".pyi"),
   },
 ];
@@ -52,7 +52,11 @@ export const FRAMEWORK_ADAPTERS: readonly FrameworkAdapterMetadata[] = [
   { id: "Django", language: "python", importNames: ["django"] },
   { id: "PyTorch", language: "python", importNames: ["torch"] },
   { id: "NumPy", language: "python", importNames: ["numpy"] },
+  { id: "SciPy", language: "python", importNames: ["scipy"] },
+  { id: "pandas", language: "python", importNames: ["pandas"] },
   { id: "scikit-learn", language: "python", importNames: ["sklearn", "scikit_learn"] },
+  { id: "TensorFlow", language: "python", importNames: ["tensorflow"] },
+  { id: "JAX", language: "python", importNames: ["jax", "jaxlib"] },
 ];
 
 export function getLanguageAdapter(filePath: string): LanguageAdapter | null {

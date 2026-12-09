@@ -32,7 +32,24 @@ remain ambiguous or unresolved.
 
 ## Engines
 
-JavaScript and TypeScript continue to use ts-morph. Python currently uses a
-bounded dependency-free static adapter. Tree-sitter WASM is the preferred engine
-for future languages because it avoids native binaries and stays suitable for
-Vercel-compatible Node workloads. Its native build is not a parser fallback.
+JavaScript and TypeScript continue to use ts-morph. Python uses the
+`web-tree-sitter` WASM runtime and the prebuilt Python grammar from
+`tree-sitter-wasm`; the source is parsed as text and is never imported or
+executed. Its imports, symbols, and source ranges come from syntax nodes.
+
+The Python resolver handles repository modules, package initializers,
+namespace-package directories, relative imports, and `src/` layouts. External
+packages are recognized from known distribution/import-name mappings or static
+project dependency declarations. Unknown imports remain unresolved rather
+than being guessed as external. Dynamic imports without a literal module name
+remain unresolved; static analysis does not claim runtime completeness.
+
+Python project metadata is read statically from `pyproject.toml`, `setup.cfg`,
+`setup.py`, and common requirements files. `setup.py` is parsed as Python and
+never executed. FastAPI, Flask, and Django adapters recognize literal route
+patterns; dynamic patterns are reported as omitted.
+
+Both Tree-sitter packages provide WASM assets and do not require native parser
+binaries. The Python and TOML grammar assets are included in Next.js server
+output tracing and should be verified with the production build before
+deployment.

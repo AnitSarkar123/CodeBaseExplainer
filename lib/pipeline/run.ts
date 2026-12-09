@@ -78,7 +78,7 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
 
     const { candidates, skipped } = selection.walk;
     await enter(db, claimed, "parse", `Parsing ${count(candidates.length, "file")}${skipped.length ? `, ${skipped.length} skipped` : ""}`);
-    const result = parseSelection(selection);
+    const result = await parseSelection(selection);
 
     await enter(
       db,

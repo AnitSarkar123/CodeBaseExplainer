@@ -37,6 +37,7 @@ const EXCLUDED_REASONS: readonly ExcludedReason[] = ["non-code-file", "declarati
 const UNRESOLVED_REASONS: readonly UnresolvedReason[] = [
   "non-literal-dynamic-import",
   "non-literal-require",
+  "python-module-not-found",
   "file-not-found",
   "directory-without-index",
   "alias-target-not-found",
@@ -222,10 +223,12 @@ function pythonSymbol(value: unknown, at: string): PythonSymbol {
   const o = object(value, at);
   return {
     name: string(o.name, `${at}.name`),
+    qualifiedName: string(o.qualifiedName, `${at}.qualifiedName`),
     kind: oneOf(o.kind, `${at}.kind`, PYTHON_SYMBOL_KINDS),
     file: string(o.file, `${at}.file`),
     line: count(o.line, `${at}.line`),
     endLine: count(o.endLine, `${at}.endLine`),
+    exported: boolean(o.exported, `${at}.exported`),
     decorators: array(o.decorators, `${at}.decorators`, string),
     bases: array(o.bases, `${at}.bases`, string),
     annotations: array(o.annotations, `${at}.annotations`, string),
@@ -236,6 +239,8 @@ function pythonProject(value: unknown, at: string): PythonProject {
   const o = object(value, at);
   return {
     path: string(o.path, `${at}.path`),
+    name: o.name === null ? null : string(o.name, `${at}.name`),
+    dependencies: array(o.dependencies, `${at}.dependencies`, string),
     frameworks: array(o.frameworks, `${at}.frameworks`, string),
     entryPoints: array(o.entryPoints, `${at}.entryPoints`, string),
   };

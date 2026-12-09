@@ -22,7 +22,7 @@ test("retains JavaScript and TypeScript import edges in a mixed repository", asy
     await writeFile(path.join(root, "pkg", "main.py"), "from .worker import run\nimport os\n");
     await writeFile(path.join(root, "pkg", "worker.py"), "def run():\n    return 1\n");
 
-    const result = parseRepository(root);
+    const result = await parseRepository(root);
     assert.equal(getLanguageAdapter("src/main.ts")?.id, "typescript");
     assert.equal(getLanguageAdapter("pkg/main.py")?.id, "python");
     assert.ok(result.edges.some((edge) =>
@@ -31,7 +31,7 @@ test("retains JavaScript and TypeScript import edges in a mixed repository", asy
       edge.source === "pkg/main.py" && edge.target === "pkg/worker.py"));
     assert.equal(result.coverage.imports.external.builtin, 1);
     assert.ok(result.analysis.relationships.some((relationship) =>
-      relationship.status === "resolved" && relationship.evidence === ".worker"));
+      relationship.status === "resolved" && relationship.evidence.includes(".worker")));
 
     const roundTrip = deserializeParseResult(serializeParseResult(result));
     assert.equal(roundTrip.analysis.symbols.some((symbol) => symbol.name === "run"), true);

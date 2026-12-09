@@ -185,7 +185,7 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
     const selection = selectFiles(workdir);
 
     await checkpoint("parse", `Parsing ${selection.walk.candidates.length.toLocaleString("en-US")} files`);
-    const result = parseSelection(selection);
+    const result = await parseSelection(selection);
 
     await checkpoint("store", `Storing ${result.files.length.toLocaleString("en-US")} files`);
     const diff = await storeResult(db, { id: analysisId, organizationId: job.organizationId }, result);

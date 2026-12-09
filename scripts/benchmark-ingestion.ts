@@ -21,7 +21,7 @@ for (const size of sizes) {
     }
     const before = process.memoryUsage();
     const started = performance.now();
-    const result = parseRepository(root);
+    const result = await parseRepository(root);
     const elapsed = performance.now() - started;
     const after = process.memoryUsage();
     console.log(JSON.stringify({
