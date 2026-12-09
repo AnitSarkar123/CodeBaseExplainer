@@ -167,6 +167,12 @@ export function parseSelection({ root, walk }: Selection): ParseResult {
     edges,
     routes: conventions.routes,
     coverage: {
+      ingestion: {
+        languages: walk.ingestion.languages,
+        generatedFiles: walk.ingestion.generatedFiles,
+        binaryFiles: walk.ingestion.binaryFiles,
+        monorepo: walk.ingestion.monorepo,
+      },
       files: {
         found: walk.found,
         parsed: files.length,

@@ -2,7 +2,7 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { PipelineError } from "@/lib/pipeline/github";
+import { estimateRepository, PipelineError, resolveRefCommit } from "@/lib/pipeline/github";
 import { submitRepository } from "@/lib/pipeline/submit";
 import { enqueueParseJob } from "@/lib/pipeline/queue";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -18,21 +18,37 @@ export async function submitAnalysis(_previous: FormState, form: FormData): Prom
   if (!orgId) return { error: "No active organization" };
   const url = form.get("url");
   if (typeof url !== "string" || !url.trim()) return { error: "Paste a GitHub repository URL" };
+  const refName = form.get("ref");
+  const refType = form.get("ref_type");
+  const ref = {
+    name: typeof refName === "string" && refName.trim() ? refName.trim() : "HEAD",
+    type: refType === "tag" || refType === "commit" ? refType : "branch" as "branch" | "tag" | "commit",
+  };
 
   const admin = createAdminSupabase();
   let analysisId: string;
   try {
-    const submission = await submitRepository(admin, orgId, url);
+    const submission = await submitRepository(admin, orgId, url, ref);
     analysisId = submission.analysisId;
     if (submission.created) {
-      const { data: analysis } = await admin
-        .from("analyses")
-        .select("commit_sha, projects(repo_owner, repo_name)")
+    const { data: analysis } = await admin
+      .from("analyses")
+      .select("id, projects(repo_owner, repo_name)")
         .eq("id", analysisId)
         .single();
-      if (analysis?.commit_sha) {
+    if (analysis) {
         const repoUrl = `https://github.com/${analysis.projects.repo_owner}/${analysis.projects.repo_name}`;
-        await enqueueParseJob(analysisId, repoUrl, analysis.commit_sha);
+      const repository = { owner: analysis.projects.repo_owner, name: analysis.projects.repo_name };
+      const commitSha = await resolveRefCommit(repository, ref.name);
+      const metadata = await estimateRepository(repository);
+      if (metadata.estimatedSizeBytes > 100 * 1024 * 1024) {
+        return { error: `Repository estimate exceeds the 100 MB archive limit for this worker; use the optional standalone worker` };
+      }
+      await admin
+        .from("analyses")
+        .update({ commit_sha: commitSha, estimated_repo_bytes: metadata.estimatedSizeBytes })
+        .eq("id", analysisId);
+      await enqueueParseJob(analysisId, repoUrl, commitSha);
       }
     }
   } catch (error) {

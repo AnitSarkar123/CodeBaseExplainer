@@ -3,7 +3,7 @@
 
 import type { Role } from "../roles.ts";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 export type EdgeKind = "import" | "re-export" | "dynamic-import" | "require";
 
@@ -76,6 +76,7 @@ export type SkipReason =
   | "declaration-file"
   | "too-large"
   | "binary"
+  | "generated"
   | "symlink"
   | "syntax-error"
   | "unreadable";
@@ -133,6 +134,12 @@ export type StatusCounts = {
 };
 
 export type Coverage = {
+  ingestion: {
+    languages: Record<string, number>;
+    generatedFiles: number;
+    binaryFiles: number;
+    monorepo: boolean;
+  };
   files: {
     found: number;
     parsed: number;

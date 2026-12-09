@@ -6,6 +6,21 @@
 
 ## 0. Executive Summary
 
+### Ingestion implementation status (2026-12-10)
+
+- Repository refs are commit-pinned after branch, tag or commit selection.
+- Archive ingestion is bounded by 100 MB compressed size, 250 MB extracted
+  size, 20,000 entries and a 100x decompression ratio.
+- Tar traversal is protected and symlinks are not followed.
+- Generated, binary, oversized and declaration files are reported by coverage.
+- Language distribution and monorepo detection are reported from the local walk.
+- Reanalysis diffs changed, unchanged and deleted parsed file hashes.
+- GitHub metadata is checked before download; GitHub API and codeload failures
+  surface a rate-limit or network reason instead of silently guessing.
+- The standalone worker is the supported route beyond bounded limits.
+- Current benchmark: synthetic 10/100/500-file parses measured 300/1006/3758 ms
+  and 4/6/21 MB additional heap in this environment.
+
 Transform Cartograph from a **TypeScript/JavaScript dependency mapper** into a **multilanguage, AI-powered repository intelligence and interactive learning platform** combining capabilities of:
 
 | Reference Tool | Capability Adopted |

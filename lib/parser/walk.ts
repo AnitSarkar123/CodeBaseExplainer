@@ -38,6 +38,12 @@ export type WalkResult = {
   adapters: Map<string, FrameworkAdapter>;
   /** The project of every file found, parsed or skipped. */
   projectOf: Map<string, string>;
+  ingestion: {
+    languages: Record<string, number>;
+    generatedFiles: number;
+    binaryFiles: number;
+    monorepo: boolean;
+  };
 };
 
 type CurrentProject = { path: string; adapter: FrameworkAdapter };
@@ -79,6 +85,7 @@ function genericExclusion(name: string): string | null {
 }
 
 export function walkRepository(root: string): WalkResult {
+  let packageManifestCount = 0;
   const result: WalkResult = {
     candidates: [],
     skipped: [],
@@ -88,6 +95,12 @@ export function walkRepository(root: string): WalkResult {
     projects: [],
     adapters: new Map(),
     projectOf: new Map(),
+    ingestion: {
+      languages: {},
+      generatedFiles: 0,
+      binaryFiles: 0,
+      monorepo: false,
+    },
   };
 
   const within = (project: CurrentProject, relativePath: string) => withinProject(project.path, relativePath);
@@ -104,6 +117,7 @@ export function walkRepository(root: string): WalkResult {
     const manifest = entries.find((entry) => entry.isFile() && entry.name === "package.json");
     if (!parent || manifest) {
       const pkg = manifest ? readPackage(path.join(absoluteDir, manifest.name)) : null;
+      if (manifest) packageManifestCount++;
       if (pkg?.name) result.workspacePackages.add(pkg.name);
       const adapter = selectAdapter({ dir: absoluteDir, dependencies: pkg?.dependencies ?? new Set() });
       if (!parent || adapter !== fallbackAdapter) {
@@ -144,6 +158,14 @@ export function walkRepository(root: string): WalkResult {
       if (!entry.isFile() || !isCodeFile(entry.name)) continue;
       result.found++;
       result.projectOf.set(relativePath, project.path);
+      const language = languageFor(entry.name);
+      if (language) result.ingestion.languages[language] = (result.ingestion.languages[language] ?? 0) + 1;
+
+      if (isGeneratedFile(relativePath)) {
+        result.ingestion.generatedFiles++;
+        result.skipped.push({ path: relativePath, reason: "generated", detail: "generated or vendored file excluded" });
+        continue;
+      }
 
       if (isDeclarationFile(entry.name)) {
         result.skipped.push({ path: relativePath, reason: "declaration-file", detail: "types only, no runtime imports" });
@@ -151,13 +173,35 @@ export function walkRepository(root: string): WalkResult {
       }
 
       const candidate = readCandidate(absolutePath, relativePath, project.path, project.adapter.reachedBy(within(project, relativePath)));
-      if ("reason" in candidate) result.skipped.push(candidate);
-      else result.candidates.push(candidate);
+      if ("reason" in candidate) {
+        if (candidate.reason === "binary") result.ingestion.binaryFiles++;
+        result.skipped.push(candidate);
+      } else result.candidates.push(candidate);
     }
   };
 
   visit(root, null);
+  result.ingestion.monorepo = packageManifestCount > 1
+    || result.projects.filter((project) => project.path !== ".").length > 1;
   return result;
+}
+
+function languageFor(fileName: string): string | null {
+  const extension = path.extname(fileName).toLowerCase();
+  if ([`.ts`, `.tsx`, `.mts`, `.cts`].includes(extension)) return "TypeScript";
+  if ([`.js`, `.jsx`, `.mjs`, `.cjs`].includes(extension)) return "JavaScript";
+  return null;
+}
+
+function isGeneratedFile(relativePath: string): boolean {
+  const normalized = relativePath.toLowerCase();
+  return normalized.includes("/dist/")
+    || normalized.includes("/build/")
+    || normalized.includes("/coverage/")
+    || normalized.includes("/.next/")
+    || normalized.includes("/vendor/")
+    || normalized.includes("/generated/")
+    || /(^|\/)[^/]+\.(min\.(js|css)|bundle\.js)$/.test(normalized);
 }
 
 function safeStat(absolutePath: string): "directory" | "file" | "missing" {

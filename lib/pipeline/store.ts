@@ -16,7 +16,33 @@ const ROUTE_CHUNK = 2000;
 // the two disagree.
 export type StoredCoverage = Omit<Coverage, "files"> & { files: Omit<Coverage["files"], "skippedFiles"> };
 
-export async function storeResult(db: Db, analysis: { id: string; organizationId: string }, result: ParseResult): Promise<void> {
+export type IngestionDiff = {
+  changed: string[];
+  unchanged: string[];
+  deleted: string[];
+};
+
+export async function storeResult(
+  db: Db,
+  analysis: { id: string; organizationId: string },
+  result: ParseResult,
+): Promise<IngestionDiff> {
+  const previous = await db
+    .from("files")
+    .select("path, hash")
+    .eq("analysis_id", analysis.id)
+    .is("skip_reason", null);
+  if (previous.error) throw new Error(`Reading the previous run failed: ${previous.error.message}`);
+  const previousHashes = new Map<string, string>();
+  for (const file of previous.data ?? []) {
+    if (file.hash !== null) previousHashes.set(file.path, file.hash);
+  }
+  const nextHashes = new Map(result.files.map((file) => [file.path, file.hash]));
+  const diff: IngestionDiff = {
+    changed: result.files.filter((file) => previousHashes.get(file.path) !== file.hash).map((file) => file.path),
+    unchanged: result.files.filter((file) => previousHashes.get(file.path) === file.hash).map((file) => file.path),
+    deleted: [...previousHashes.keys()].filter((filePath) => !nextHashes.has(filePath)),
+  };
   // A re-run replaces what the last run stored; edges go with their files.
   const cleared = await db.from("files").delete().eq("analysis_id", analysis.id);
   if (cleared.error) throw new Error(`Clearing the previous run's files failed: ${cleared.error.message}`);
@@ -73,6 +99,7 @@ export async function storeResult(db: Db, analysis: { id: string; organizationId
     const { error } = await db.rpc("insert_routes", { p_analysis_id: analysis.id, p_routes: result.routes.slice(i, i + ROUTE_CHUNK) });
     if (error) throw new Error(`Storing routes failed: ${error.message}`);
   }
+  return diff;
 }
 
 export function storedCoverage(coverage: Coverage): Json {

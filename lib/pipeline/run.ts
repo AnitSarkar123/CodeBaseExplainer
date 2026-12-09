@@ -5,7 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSelection, selectFiles } from "../parser/index.ts";
 import { SCHEMA_VERSION } from "../parser/types.ts";
 import type { Database, Enums } from "../supabase/database.types.ts";
-import { downloadArchive, resolveHeadCommit, type Repository } from "./github.ts";
+import { downloadArchive, estimateRepository, resolveRefCommit, type Repository } from "./github.ts";
 import { STALE_AFTER_MS } from "./stages.ts";
 import { storeResult, storedCoverage } from "./store.ts";
 import { enqueueParseJob } from "./queue.ts";
@@ -26,7 +26,14 @@ export class SupersededError extends Error {
  * scoped to it, so a stale run that was taken over can't change the row the
  * newer run now owns.
  */
-export type ClaimedRun = { analysisId: string; organizationId: string; repository: Repository; claimedStartedAt: string };
+export type ClaimedRun = {
+  analysisId: string;
+  organizationId: string;
+  repository: Repository;
+  claimedStartedAt: string;
+  refName: string;
+  refType: "branch" | "tag" | "commit";
+};
 
 /**
  * Enqueue a parse job for the analysis. The actual work runs in the Edge Function worker.
@@ -53,10 +60,15 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
   let workdir: string | null = null;
   try {
     workdir = await mkdtemp(path.join(tmpdir(), "cartograph-"));
-    await enter(db, claimed, "fetch", `Resolving the latest commit of ${repository.owner}/${repository.name}`);
-    const sha = await resolveHeadCommit(repository);
+    await enter(db, claimed, "fetch", `Resolving ${claimed.refType} ${claimed.refName} of ${repository.owner}/${repository.name}`);
+    const sha = await resolveRefCommit(repository, claimed.refName);
+    const metadata = await estimateRepository(repository);
+    if (metadata.estimatedSizeBytes > 100 * 1024 * 1024) {
+      throw new Error(`${repository.owner}/${repository.name} is over the 100 MB bounded-ingestion limit; use the optional standalone worker`);
+    }
     await update(db, claimed, {
       commit_sha: sha,
+      estimated_repo_bytes: metadata.estimatedSizeBytes,
       stage_message: `Downloading ${repository.owner}/${repository.name} at ${sha.slice(0, 7)}`,
     });
     await downloadArchive(repository, sha, workdir);
@@ -74,7 +86,7 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
       "store",
       `Storing ${count(result.coverage.files.found, "file")}, ${count(result.edges.length, "edge")} and ${count(result.routes.length, "route")}`,
     );
-    await storeResult(db, { id: analysisId, organizationId }, result);
+    const diff = await storeResult(db, { id: analysisId, organizationId }, result);
 
     await update(db, claimed, {
       status: "complete",
@@ -82,6 +94,7 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
       coverage: storedCoverage(result.coverage),
       detected_projects: result.projects,
       schema_version: SCHEMA_VERSION,
+      ingestion_state: diff,
       stage_message: `Mapped ${count(result.files.length, "file")} and ${count(result.edges.length, "edge")}`,
     });
   } catch (error) {
@@ -124,7 +137,7 @@ export async function claimAnalysis(db: Db, analysisId: string): Promise<Claimed
     })
     .eq("id", analysisId)
     .or(`status.neq.running,started_at.lt.${staleBefore}`)
-    .select("organization_id, started_at, projects!inner(repo_owner, repo_name)")
+    .select("organization_id, started_at, ref_name, ref_type, projects!inner(repo_owner, repo_name)")
     .maybeSingle();
   if (error) throw new Error(`Starting analysis ${analysisId} failed: ${error.message}`);
   if (!data) throw new AlreadyRunningError(`Analysis ${analysisId} is already running, or doesn't exist`);
@@ -136,6 +149,8 @@ export async function claimAnalysis(db: Db, analysisId: string): Promise<Claimed
     repository: { owner: data.projects.repo_owner, name: data.projects.repo_name },
     // As the database stored it, so matching on it later compares like with like.
     claimedStartedAt: data.started_at,
+    refName: data.ref_name,
+    refType: data.ref_type as "branch" | "tag" | "commit",
   };
 }
 

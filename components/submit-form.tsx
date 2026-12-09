@@ -19,6 +19,24 @@ export function SubmitForm() {
         aria-invalid={state.error ? true : undefined}
         className="h-6 w-72 min-w-0 rounded border border-line bg-canvas px-2 font-mono text-xs outline-none placeholder:text-fg-muted focus:border-accent"
       />
+      <input
+        name="ref"
+        autoComplete="off"
+        spellCheck={false}
+        placeholder="branch / tag"
+        aria-label="Optional branch, tag or commit"
+        className="h-6 w-28 min-w-0 rounded border border-line bg-canvas px-2 font-mono text-xs outline-none placeholder:text-fg-muted focus:border-accent"
+      />
+      <select
+        name="ref_type"
+        aria-label="Reference type"
+        className="h-6 rounded border border-line bg-canvas px-1 text-xs outline-none"
+        defaultValue="branch"
+      >
+        <option value="branch">Branch</option>
+        <option value="tag">Tag</option>
+        <option value="commit">Commit</option>
+      </select>
       <button
         type="submit"
         disabled={pending}

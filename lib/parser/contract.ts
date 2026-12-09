@@ -25,7 +25,7 @@ import {
 // parser or edited by hand fails loudly with the field that's wrong, instead of
 // becoming a ParseResult by assertion.
 
-const SKIP_REASONS: readonly SkipReason[] = ["declaration-file", "too-large", "binary", "symlink", "syntax-error", "unreadable"];
+const SKIP_REASONS: readonly SkipReason[] = ["declaration-file", "too-large", "binary", "generated", "symlink", "syntax-error", "unreadable"];
 const EXCLUDED_REASONS: readonly ExcludedReason[] = ["non-code-file", "declaration-file", "target-skipped", "in-excluded-directory"];
 const UNRESOLVED_REASONS: readonly UnresolvedReason[] = [
   "non-literal-dynamic-import",
@@ -139,12 +139,24 @@ function edge(value: unknown, at: string): Edge {
 
 function coverage(value: unknown, at: string): Coverage {
   const o = object(value, at);
+  const ingestion = object(o.ingestion, `${at}.ingestion`);
+  const languageValue = object(ingestion.languages, `${at}.ingestion.languages`);
+  const languages: Record<string, number> = {};
+  for (const [name, countValue] of Object.entries(languageValue)) {
+    languages[name] = count(countValue, `${at}.ingestion.languages.${name}`);
+  }
   const files = object(o.files, `${at}.files`);
   const imports = object(o.imports, `${at}.imports`);
   const byKind = object(imports.byKind, `${at}.imports.byKind`);
   const external = object(imports.external, `${at}.imports.external`);
   const routes = object(o.routes, `${at}.routes`);
   return {
+    ingestion: {
+      languages,
+      generatedFiles: count(ingestion.generatedFiles, `${at}.ingestion.generatedFiles`),
+      binaryFiles: count(ingestion.binaryFiles, `${at}.ingestion.binaryFiles`),
+      monorepo: boolean(ingestion.monorepo, `${at}.ingestion.monorepo`),
+    },
     files: {
       found: count(files.found, `${at}.files.found`),
       parsed: count(files.parsed, `${at}.files.parsed`),

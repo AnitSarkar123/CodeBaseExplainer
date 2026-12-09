@@ -188,7 +188,7 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
     const result = parseSelection(selection);
 
     await checkpoint("store", `Storing ${result.files.length.toLocaleString("en-US")} files`);
-    await storeResult(db, { id: analysisId, organizationId: job.organizationId }, result);
+    const diff = await storeResult(db, { id: analysisId, organizationId: job.organizationId }, result);
 
     await assertAlive(db, job.msgId, signal);
     const finished = await db
@@ -199,6 +199,7 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
         coverage: storedCoverage(result.coverage),
         detected_projects: result.projects,
         schema_version: SCHEMA_VERSION,
+        ingestion_state: diff,
         stage_message: `Mapped ${result.files.length.toLocaleString("en-US")} files and ${result.edges.length.toLocaleString("en-US")} edges`,
       })
       .eq("id", analysisId)

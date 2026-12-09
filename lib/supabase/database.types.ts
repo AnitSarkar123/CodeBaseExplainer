@@ -83,6 +83,8 @@ export type Database = {
         Row: {
           commit_sha: string | null
           coverage: Json | null
+          estimated_repo_bytes: number | null
+          ingestion_state: Json | null
           created_at: string
           detected_projects: Json | null
           error: string | null
@@ -90,6 +92,8 @@ export type Database = {
           id: string
           organization_id: string
           project_id: string
+          ref_name: string
+          ref_type: string
           schema_version: number | null
           stage: Database["public"]["Enums"]["analysis_stage"] | null
           stage_message: string | null
@@ -99,6 +103,8 @@ export type Database = {
         Insert: {
           commit_sha?: string | null
           coverage?: Json | null
+          estimated_repo_bytes?: number | null
+          ingestion_state?: Json | null
           created_at?: string
           detected_projects?: Json | null
           error?: string | null
@@ -106,6 +112,8 @@ export type Database = {
           id?: string
           organization_id: string
           project_id: string
+          ref_name?: string
+          ref_type?: string
           schema_version?: number | null
           stage?: Database["public"]["Enums"]["analysis_stage"] | null
           stage_message?: string | null
@@ -115,6 +123,8 @@ export type Database = {
         Update: {
           commit_sha?: string | null
           coverage?: Json | null
+          estimated_repo_bytes?: number | null
+          ingestion_state?: Json | null
           created_at?: string
           detected_projects?: Json | null
           error?: string | null
@@ -122,6 +132,8 @@ export type Database = {
           id?: string
           organization_id?: string
           project_id?: string
+          ref_name?: string
+          ref_type?: string
           schema_version?: number | null
           stage?: Database["public"]["Enums"]["analysis_stage"] | null
           stage_message?: string | null
