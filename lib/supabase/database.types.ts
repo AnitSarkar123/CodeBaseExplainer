@@ -1,5 +1,8 @@
-// Generated from the live schema by Supabase's type generator. Regenerate after
-// every migration rather than editing by hand.
+// Mirrors the live schema. The Supabase type generator could not be run in this
+// environment (`pnpm dlx supabase gen types` fails before it starts), so the
+// queue and storage tables and RPCs are hand-written to match the migrations in
+// supabase/migrations/. Regenerate once the generator works again and diff the
+// result against this file; anything the generator drops was invented.
 
 export type Json =
   | string
@@ -17,6 +20,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_token_usage: {
+        Row: {
+          day: string
+          provider: string
+          tokens: number
+          updated_at: string
+        }
+        Insert: {
+          day?: string
+          provider: string
+          tokens?: number
+          updated_at?: string
+        }
+        Update: {
+          day?: string
+          provider?: string
+          tokens?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       ai_cache: {
         Row: {
           body: string
@@ -118,6 +142,90 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "projects"
             referencedColumns: ["id", "organization_id"]
+          },
+        ]
+      }
+      artifacts: {
+        Row: {
+          analysis_id: string
+          bucket: string
+          created_at: string
+          id: string
+          metadata: Json | null
+          mime_type: string
+          organization_id: string
+          path: string
+          size_bytes: number
+        }
+        Insert: {
+          analysis_id: string
+          bucket: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          mime_type: string
+          organization_id: string
+          path: string
+          size_bytes: number
+        }
+        Update: {
+          analysis_id?: string
+          bucket?: string
+          created_at?: string
+          id?: string
+          metadata?: Json | null
+          mime_type?: string
+          organization_id?: string
+          path?: string
+          size_bytes?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "artifacts_analysis_id_organization_id_fkey"
+            columns: ["analysis_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "artifacts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      queue_job_dependencies: {
+        Row: {
+          created_at: string
+          depends_on_job_id: number
+          job_id: number
+        }
+        Insert: {
+          created_at?: string
+          depends_on_job_id: number
+          job_id: number
+        }
+        Update: {
+          created_at?: string
+          depends_on_job_id?: number
+          job_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_job_dependencies_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "queue_jobs_meta"
+            referencedColumns: ["msg_id"]
+          },
+          {
+            foreignKeyName: "queue_job_dependencies_depends_on_job_id_fkey"
+            columns: ["depends_on_job_id"]
+            isOneToOne: false
+            referencedRelation: "queue_jobs_meta"
+            referencedColumns: ["msg_id"]
           },
         ]
       }
@@ -377,6 +485,128 @@ export type Database = {
           },
         ]
       }
+      queue_jobs_dlq_meta: {
+        Row: {
+          attempts: number
+          failed_at: string
+          failure_reason: string
+          idempotency_key: string
+          job_type: string
+          msg_id: number
+          organization_id: string
+          original_msg_id: number
+          payload: Json
+        }
+        Insert: {
+          attempts: number
+          failed_at?: string
+          failure_reason: string
+          idempotency_key: string
+          job_type: string
+          msg_id: number
+          organization_id: string
+          original_msg_id: number
+          payload: Json
+        }
+        Update: {
+          attempts?: number
+          failed_at?: string
+          failure_reason?: string
+          idempotency_key?: string
+          job_type?: string
+          msg_id?: number
+          organization_id?: string
+          original_msg_id?: number
+          payload?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_jobs_dlq_meta_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      queue_jobs_meta: {
+        Row: {
+          analysis_id: string | null
+          attempts: number
+          checkpoint: Json | null
+          completed_at: string | null
+          created_at: string
+          heartbeat_at: string | null
+          idempotency_key: string
+          job_type: string
+          last_error: string | null
+          lease_expires_at: string | null
+          max_attempts: number
+          msg_id: number
+          organization_id: string
+          payload: Json
+          priority: number
+          result: Json | null
+          started_at: string | null
+          status: string
+        }
+        Insert: {
+          analysis_id?: string | null
+          attempts?: number
+          checkpoint?: Json | null
+          completed_at?: string | null
+          created_at?: string
+          heartbeat_at?: string | null
+          idempotency_key: string
+          job_type: string
+          last_error?: string | null
+          lease_expires_at?: string | null
+          max_attempts?: number
+          msg_id: number
+          organization_id: string
+          payload: Json
+          priority?: number
+          result?: Json | null
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          analysis_id?: string | null
+          attempts?: number
+          checkpoint?: Json | null
+          completed_at?: string | null
+          created_at?: string
+          heartbeat_at?: string | null
+          idempotency_key?: string
+          job_type?: string
+          last_error?: string | null
+          lease_expires_at?: string | null
+          max_attempts?: number
+          msg_id?: number
+          organization_id?: string
+          payload?: Json
+          priority?: number
+          result?: Json | null
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_jobs_meta_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "queue_jobs_meta_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       routes: {
         Row: {
           analysis_id: string
@@ -434,6 +664,71 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      add_job_dependency: {
+        Args: { p_depends_on_job_id: number; p_job_id: number }
+        Returns: boolean
+      }
+      cancel_job: {
+        Args: { p_msg_id: number }
+        Returns: boolean
+      }
+      checkpoint_job: {
+        Args: { p_checkpoint: Json; p_msg_id: number }
+        Returns: boolean
+      }
+      claim_next_job: {
+        Args: { p_job_types: string[]; p_lease_seconds?: number }
+        Returns: {
+          analysis_id: string
+          attempts: number
+          checkpoint: Json
+          idempotency_key: string
+          job_type: string
+          max_attempts: number
+          msg_id: number
+          organization_id: string
+          payload: Json
+        }[]
+      }
+      complete_job: {
+        Args: { p_msg_id: number; p_result?: Json }
+        Returns: boolean
+      }
+      consume_token_budget: {
+        Args: { p_daily_limit: number; p_provider: string; p_tokens: number }
+        Returns: number
+      }
+      dead_letter_job: {
+        Args: { p_msg_id: number; p_reason: string }
+        Returns: number
+      }
+      enqueue_job: {
+        Args: {
+          p_analysis_id?: string
+          p_delay_seconds?: number
+          p_idempotency_key: string
+          p_job_type: string
+          p_max_attempts?: number
+          p_organization_id: string
+          p_payload: Json
+          p_priority?: number
+        }
+        Returns: {
+          deduplicated: boolean
+          msg_id: number
+        }[]
+      }
+      fail_job: {
+        Args: { p_base_delay_seconds?: number; p_error: string; p_msg_id: number }
+        Returns: {
+          outcome: string
+          retry_in_seconds: number
+        }[]
+      }
+      heartbeat_job: {
+        Args: { p_lease_seconds?: number; p_msg_id: number }
+        Returns: boolean
+      }
       insert_edges: {
         Args: { p_analysis_id: string; p_edges: Json }
         Returns: number
@@ -445,6 +740,29 @@ export type Database = {
       insert_routes: {
         Args: { p_analysis_id: string; p_routes: Json }
         Returns: number
+      }
+      job_is_cancelled: {
+        Args: { p_msg_id: number }
+        Returns: boolean
+      }
+      record_token_usage: {
+        Args: { p_provider: string; p_tokens: number }
+        Returns: number
+      }
+      recover_stale_jobs: {
+        Args: { p_grace_seconds?: number; p_limit?: number }
+        Returns: {
+          dead_lettered: number
+          requeued: number
+        }[]
+      }
+      requeue_job: {
+        Args: { p_delay_seconds?: number; p_msg_id: number; p_reason?: string }
+        Returns: boolean
+      }
+      schedule_cron_job: {
+        Args: { p_command: string; p_name: string; p_schedule: string }
+        Returns: undefined
       }
     }
     Enums: {

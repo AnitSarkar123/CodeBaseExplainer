@@ -8,6 +8,7 @@ import type { Database, Enums } from "../supabase/database.types.ts";
 import { downloadArchive, resolveHeadCommit, type Repository } from "./github.ts";
 import { STALE_AFTER_MS } from "./stages.ts";
 import { storeResult, storedCoverage } from "./store.ts";
+import { enqueueParseJob } from "./queue.ts";
 
 type Db = SupabaseClient<Database>;
 type Stage = Enums<"analysis_stage">;
@@ -27,8 +28,22 @@ export class SupersededError extends Error {
  */
 export type ClaimedRun = { analysisId: string; organizationId: string; repository: Repository; claimedStartedAt: string };
 
+/**
+ * Enqueue a parse job for the analysis. The actual work runs in the Edge Function worker.
+ */
 export async function runAnalysis(db: Db, analysisId: string): Promise<void> {
-  await continueRun(db, await claimAnalysis(db, analysisId));
+  const { data: analysis } = await db
+    .from("analyses")
+    .select("organization_id, commit_sha, projects(repo_owner, repo_name)")
+    .eq("id", analysisId)
+    .single();
+  
+  if (!analysis || !analysis.commit_sha) {
+    throw new Error("Analysis not ready for parsing");
+  }
+
+  const repoUrl = `https://github.com/${analysis.projects.repo_owner}/${analysis.projects.repo_name}`;
+  await enqueueParseJob(analysisId, repoUrl, analysis.commit_sha);
 }
 
 // Everything after the claim. Any failure, in any stage, ends with the row

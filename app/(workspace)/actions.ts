@@ -2,16 +2,15 @@
 
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
-import { after } from "next/server";
 import { PipelineError } from "@/lib/pipeline/github";
-import { AlreadyRunningError, claimAnalysis, continueRun, type ClaimedRun } from "@/lib/pipeline/run";
 import { submitRepository } from "@/lib/pipeline/submit";
+import { enqueueParseJob } from "@/lib/pipeline/queue";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export type FormState = { error: string | null };
 
-// Pasting a URL creates the analysis and starts it, or, if this organization
+// Pasting a URL creates the analysis and enqueues it, or, if this organization
 // already has one for the repository, goes to it without running anything.
 // The organization comes off the session token, never from the form.
 export async function submitAnalysis(_previous: FormState, form: FormData): Promise<FormState> {
@@ -25,7 +24,17 @@ export async function submitAnalysis(_previous: FormState, form: FormData): Prom
   try {
     const submission = await submitRepository(admin, orgId, url);
     analysisId = submission.analysisId;
-    if (submission.created) start(await claimAnalysis(admin, analysisId));
+    if (submission.created) {
+      const { data: analysis } = await admin
+        .from("analyses")
+        .select("commit_sha, projects(repo_owner, repo_name)")
+        .eq("id", analysisId)
+        .single();
+      if (analysis?.commit_sha) {
+        const repoUrl = `https://github.com/${analysis.projects.repo_owner}/${analysis.projects.repo_name}`;
+        await enqueueParseJob(analysisId, repoUrl, analysis.commit_sha);
+      }
+    }
   } catch (error) {
     if (error instanceof PipelineError) return { error: error.message };
     throw error;
@@ -38,27 +47,12 @@ export async function rerunAnalysis(analysisId: string): Promise<FormState> {
   // Visibility is the policy's call: another organization's analysis isn't
   // there to re-run. The writer below bypasses policies, so this read comes first.
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.from("analyses").select("id").eq("id", analysisId).maybeSingle();
+  const { data, error } = await supabase.from("analyses").select("id, commit_sha, projects(repo_owner, repo_name)").eq("id", analysisId).maybeSingle();
   if (error) throw new Error(`Couldn't read analysis: ${error.message}`);
   if (!data) return { error: "Analysis not found" };
+  if (!data.commit_sha) return { error: "Analysis has no commit to re-run" };
 
-  try {
-    start(await claimAnalysis(createAdminSupabase(), analysisId));
-  } catch (error) {
-    if (error instanceof AlreadyRunningError) return { error: "It's already running" };
-    throw error;
-  }
+  const repoUrl = `https://github.com/${data.projects.repo_owner}/${data.projects.repo_name}`;
+  await enqueueParseJob(analysisId, repoUrl, data.commit_sha);
   return { error: null };
-}
-
-// The run outlives the response. It records its own failure on the row; this
-// only makes sure nothing is lost if even that fails.
-function start(claimed: ClaimedRun): void {
-  after(async () => {
-    try {
-      await continueRun(createAdminSupabase(), claimed);
-    } catch (error) {
-      console.error(`Analysis ${claimed.analysisId} failed:`, error);
-    }
-  });
 }
