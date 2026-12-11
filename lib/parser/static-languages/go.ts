@@ -238,6 +238,8 @@ export async function parseGoSources(files: readonly GoSourceFile[]): Promise<St
           relationships.push({
             from: file.path,
             to: resolution.packageDirectory,
+            fromKind: "file",
+            toKind: "file",
             kind: "import",
             status: "resolved",
             language: "go",
@@ -632,6 +634,8 @@ function syntaxRelationship(file: string, node: Node, evidence: string): Relatio
   return {
     from: file,
     to: null,
+    fromKind: "file",
+    toKind: "file",
     kind: "reference",
     status: "possible",
     language: "go",

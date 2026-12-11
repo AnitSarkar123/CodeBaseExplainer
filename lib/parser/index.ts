@@ -380,6 +380,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     relationships.push({
       from: edge.source,
       to: edge.target,
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: "resolved",
       language: languageIdForFile(edge.source),
@@ -391,6 +393,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     relationships.push({
       from: reference.from,
       to: null,
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: "external",
       language: languageIdForFile(reference.from),
@@ -412,6 +416,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     relationships.push({
       from: reference.from,
       to: null,
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: reference.status === "ambiguous" ? "ambiguous" : reference.status === "possible" ? "possible" : "unresolved",
       language: languageIdForFile(reference.from),
@@ -423,6 +429,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     relationships.push({
       from: reference.from,
       to: null,
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: "external",
       language: languageIdForFile(reference.from),

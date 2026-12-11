@@ -3,7 +3,7 @@
 
 import type { Role } from "../roles.ts";
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 export type EdgeKind = "import" | "re-export" | "dynamic-import" | "require";
 
@@ -144,6 +144,7 @@ export type UnifiedSymbolKind =
 
 export type UnifiedSymbol = {
   name: string;
+  /** Unique across the analysis: the module path plus the scope, so two files can't collide. */
   qualifiedName: string;
   kind: UnifiedSymbolKind;
   language: LanguageId;
@@ -159,9 +160,17 @@ export type RelationshipStatus =
   | "external"
   | "unresolved";
 
+/**
+ * What `from` and `to` name. A relationship between two files and one between
+ * two symbols are different facts, and a bare string can't say which it is.
+ */
+export type RelationshipEndpoint = "file" | "symbol";
+
 export type Relationship = {
   from: string;
   to: string | null;
+  fromKind: RelationshipEndpoint;
+  toKind: RelationshipEndpoint;
   kind: "import" | "export" | "inheritance" | "call" | "reference";
   status: RelationshipStatus;
   language: LanguageId;

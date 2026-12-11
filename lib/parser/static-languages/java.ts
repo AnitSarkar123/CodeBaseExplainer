@@ -517,6 +517,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
           relationships.push({
             from: file,
             to: packageDirs[0],
+            fromKind: "file",
+            toKind: "file",
             kind: "import",
             status: "resolved",
             language: "java",
@@ -587,6 +589,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
       relationships.push({
         from: reference.from,
         to: resolved.target.qualifiedName,
+        fromKind: "symbol",
+        toKind: "symbol",
         kind: "inheritance",
         status: "resolved",
         language: "java",
@@ -597,6 +601,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
       relationships.push({
         from: reference.from,
         to: null,
+        fromKind: "symbol",
+        toKind: "symbol",
         kind: "inheritance",
         status: "external",
         language: "java",
@@ -608,6 +614,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
       relationships.push({
         from: reference.from,
         to: null,
+        fromKind: "symbol",
+        toKind: "symbol",
         kind: "inheritance",
         status: ambiguous ? "ambiguous" : "unresolved",
         language: "java",

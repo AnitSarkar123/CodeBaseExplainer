@@ -163,6 +163,8 @@ export async function parseCpp(
         relationships.push({
           from,
           to: outcome.target,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: "resolved",
           language: "cpp",
@@ -181,6 +183,8 @@ export async function parseCpp(
         relationships.push({
           from,
           to: null,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: "external",
           language: "cpp",
@@ -203,6 +207,8 @@ export async function parseCpp(
         relationships.push({
           from,
           to: null,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: outcome.statusDetail,
           language: "cpp",
@@ -328,6 +334,8 @@ function walkSymbols(
           result.relationships.push({
             from: qualifiedName(nextScopes),
             to: null,
+            fromKind: "symbol",
+            toKind: "symbol",
             kind: "inheritance",
             status: "possible",
             language: "cpp",

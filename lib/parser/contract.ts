@@ -16,6 +16,7 @@ import {
   type PythonSymbolKind,
   type UnifiedAnalysisSchema,
   type UnifiedSymbolKind,
+  type RelationshipEndpoint,
   type RelationshipStatus,
   type LanguageId,
   type Project,
@@ -58,6 +59,7 @@ const UNIFIED_SYMBOL_KINDS: readonly UnifiedSymbolKind[] = [
 const RELATIONSHIP_STATUSES: readonly RelationshipStatus[] = [
   "resolved", "possible", "ambiguous", "external", "unresolved",
 ];
+const RELATIONSHIP_ENDPOINTS: readonly RelationshipEndpoint[] = ["file", "symbol"];
 const LANGUAGE_IDS: readonly LanguageId[] = [
   "typescript", "javascript", "python", "go", "rust", "java", "c", "cpp", "unknown",
 ];
@@ -211,6 +213,8 @@ function unifiedAnalysis(value: unknown, at: string): UnifiedAnalysisSchema {
       return {
         from: string(relationship.from, `${itemAt}.from`),
         to: relationship.to === null ? null : string(relationship.to, `${itemAt}.to`),
+        fromKind: oneOf(relationship.fromKind, `${itemAt}.fromKind`, RELATIONSHIP_ENDPOINTS),
+        toKind: oneOf(relationship.toKind, `${itemAt}.toKind`, RELATIONSHIP_ENDPOINTS),
         kind: oneOf(relationship.kind, `${itemAt}.kind`, ["import", "export", "inheritance", "call", "reference"]),
         status: oneOf(relationship.status, `${itemAt}.status`, RELATIONSHIP_STATUSES),
         language: oneOf<LanguageId>(relationship.language, `${itemAt}.language`, LANGUAGE_IDS),

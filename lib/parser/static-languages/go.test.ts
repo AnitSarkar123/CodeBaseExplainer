@@ -45,6 +45,8 @@ test("resolves imports within the module and active Go workspace", async () => {
     {
       from: "cmd/app/other.go",
       to: "libs/lib/pkg",
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: "resolved",
       language: "go",

@@ -189,3 +189,71 @@ test("reads project configuration as data and extracts FastAPI, Flask and Django
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("resolves Python calls to the one definition they name, and says when it can't", async () => {
+  const root = await fixture({
+    "pkg/__init__.py": "",
+    "pkg/util.py": "def helper():\n    return 1\n",
+    "pkg/app.py": [
+      "from .util import helper",
+      "import os",
+      "def run():",
+      "    helper()",
+      "    os.getcwd()",
+      "    missing()",
+      "    get().run()",
+      "class Service:",
+      "    def start(self):",
+      "        run()",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const result = await parseRepository(root);
+    const calls = result.analysis.relationships.filter((relationship) => relationship.kind === "call");
+    const find = (from: string, evidence: string) =>
+      calls.find((call) => call.from === from && call.evidence === evidence);
+
+    assert.deepEqual(
+      { to: find("pkg.app.run", "helper")?.to, status: find("pkg.app.run", "helper")?.status },
+      { to: "pkg.util.helper", status: "resolved" },
+    );
+    assert.equal(find("pkg.app.run", "os.getcwd")?.status, "external");
+    assert.equal(find("pkg.app.run", "missing")?.status, "unresolved");
+    assert.equal(find("pkg.app.Service.start", "run")?.to, "pkg.app.run");
+    // A call on an expression is decided at runtime, so it isn't recorded at all.
+    assert.equal(find("pkg.app.run", "self.thing"), undefined);
+    assert.equal(find("pkg.app.run", "get().run"), undefined);
+    assert.ok(calls.every((call) => call.fromKind === "symbol" && call.toKind === "symbol"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("resolves self.method() to the class's own method and marks an inherited one possible", async () => {
+  const root = await fixture({
+    "pkg/__init__.py": "",
+    "pkg/base.py": "class Base:\n    def shared(self):\n        return 1\n",
+    "pkg/app.py": [
+      "from .base import Base",
+      "class Service(Base):",
+      "    def own(self):",
+      "        return 2",
+      "    def start(self):",
+      "        self.own()",
+      "        self.shared()",
+      "",
+    ].join("\n"),
+  });
+  try {
+    const result = await parseRepository(root);
+    const calls = result.analysis.relationships.filter((relationship) => relationship.kind === "call");
+    const own = calls.find((call) => call.evidence === "self.own");
+    const shared = calls.find((call) => call.evidence === "self.shared");
+    assert.deepEqual({ to: own?.to, status: own?.status }, { to: "pkg.app.Service.own", status: "resolved" });
+    // Inherited, so which definition runs is decided at runtime: possible, not resolved.
+    assert.deepEqual({ to: shared?.to, status: shared?.status }, { to: null, status: "possible" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

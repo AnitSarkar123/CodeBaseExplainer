@@ -171,6 +171,8 @@ test("resolves package wildcard imports to exact source directories without file
     {
       from: "module/src/main/java/app/UsesLibrary.java",
       to: "module/src/main/java/lib",
+      fromKind: "file",
+      toKind: "file",
       kind: "import",
       status: "resolved",
       language: "java",

@@ -80,6 +80,7 @@ type ParsedPythonFile = {
   exportedNames: Set<string>;
   hasExplicitExports: boolean;
   bindings: Map<string, { module: string; name: string | null }>;
+  calls: PythonCall[];
   frameworks: string[];
   routes: Route[];
   omittedRoutes: { file: string; line: number; reason: string }[];
@@ -190,6 +191,7 @@ export async function parsePythonSelection(
           exportedNames: symbolResult.exportedNames,
           hasExplicitExports: symbolResult.hasExplicitExports,
           bindings: createImportBindings(imports),
+          calls: extractPythonCalls(tree.rootNode, pythonModuleName(candidate.path, project.root)),
           frameworks: framework.frameworks,
           routes: framework.routes,
           omittedRoutes: framework.omitted,
@@ -516,6 +518,143 @@ function extractPythonSymbols(
   };
 }
 
+type PythonCall = {
+  /** The enclosing function or method, by qualified name. */
+  from: string;
+  /** The callee as written, e.g. `helper` or `mod.helper`. */
+  callee: string;
+  line: number;
+  endLine: number;
+};
+
+// Every call whose callee is written as a name or a dotted name. A call on an
+// expression (`self.items.append`, `get().run`) is left out: which function it
+// reaches is decided at runtime, and a guess here would be a fabricated edge.
+function extractPythonCalls(root: Node, moduleName: string): PythonCall[] {
+  const calls: PythonCall[] = [];
+  const walk = (node: Node, scope: readonly string[]): void => {
+    if (node.type === "decorated_definition") {
+      const definition = node.childForFieldName("definition");
+      if (definition) walk(definition, scope);
+      return;
+    }
+    if (node.type === "class_definition") {
+      const name = node.childForFieldName("name")?.text;
+      const body = node.childForFieldName("body");
+      if (name && body) for (const child of body.namedChildren) walk(child, [...scope, name]);
+      return;
+    }
+    if (node.type === "function_definition") {
+      const name = node.childForFieldName("name")?.text;
+      const body = node.childForFieldName("body");
+      if (!name || !body) return;
+      const inner = [...scope, name];
+      for (const child of body.namedChildren) walk(child, inner);
+      return;
+    }
+    if (node.type === "call") {
+      const callee = node.childForFieldName("function");
+      // `self.x()` and `cls.x()` name a method on the enclosing class, which is
+      // a real target; any other attribute chain is decided at runtime.
+      const receiver = callee?.type === "attribute" ? callee.childForFieldName("object")?.text ?? null : null;
+      const onSelf = receiver === "self" || receiver === "cls";
+      // A module alias (`os.getcwd`) is a binding, so it's a name too.
+      const onModule = receiver !== null && /^[A-Za-z_]\w*$/.test(receiver);
+      if (callee && (callee.type === "identifier" || (callee.type === "attribute" && (onSelf || onModule)))) {
+        calls.push({
+          from: [...scope].join("."),
+          callee: callee.text,
+          line: node.startPosition.row + 1,
+          endLine: node.endPosition.row + (node.endPosition.column > 0 ? 1 : 0),
+        });
+      }
+    }
+    for (const child of node.namedChildren) walk(child, scope);
+  };
+  for (const node of root.namedChildren) walk(node, moduleName ? [moduleName] : []);
+  return calls;
+}
+
+// Resolves a written callee to the one symbol it names, or says why it can't.
+// Only a name that leads to exactly one definition becomes a resolved call.
+function resolvePythonCalls(
+  parsed: readonly ParsedPythonFile[],
+  index: PythonModuleIndex,
+): Relationship[] {
+  const byQualifiedName = new Map<string, PythonSymbol>();
+  for (const file of parsed) {
+    for (const symbol of file.symbols) {
+      if (symbol.kind === "module" || symbol.kind === "package") continue;
+      byQualifiedName.set(symbol.qualifiedName, symbol);
+    }
+  }
+  const relationships: Relationship[] = [];
+  for (const file of parsed) {
+    for (const call of file.calls) {
+      const [head, ...rest] = call.callee.split(".");
+      const binding = file.bindings.get(head);
+      let target: PythonSymbol | undefined;
+      let status: RelationshipStatus = "unresolved";
+      if (binding) {
+        const imported = resolvePythonImport(
+          file,
+          {
+            specifier: binding.module,
+            line: call.line,
+            kind: "from-import",
+            typeOnly: false,
+            aliases: [],
+            module: binding.module,
+            name: binding.name,
+            alias: head,
+            statement: call.callee,
+            moduleLevel: true,
+          },
+          index,
+        );
+        if (imported.status === "external") {
+          status = "external";
+        } else if (imported.status === "internal") {
+          const importedFile = index.files.get(imported.target);
+          const moduleName = importedFile?.moduleName ?? "";
+          const name = binding.name === null ? rest[0] : binding.name;
+          const qualified = name === undefined ? null : [moduleName, name].join(".");
+          target = qualified === null ? undefined : byQualifiedName.get(qualified);
+          status = target ? "resolved" : "possible";
+        }
+      } else if (rest.length === 0) {
+        // A bare name is the enclosing scope's own definition, then the module's.
+        const scope = call.from.split(".");
+        for (let depth = scope.length; depth > 0 && !target; depth--) {
+          target = byQualifiedName.get([...scope.slice(0, depth), head].join("."));
+        }
+        status = target ? "resolved" : "unresolved";
+      } else if (head === "self" || head === "cls") {
+        // The enclosing class, then its bases: a method it doesn't define may
+        // still be inherited, and which one is decided at runtime.
+        const scope = call.from.split(".");
+        const method = rest.join(".");
+        for (let depth = scope.length - 1; depth > 0 && !target; depth--) {
+          target = byQualifiedName.get([...scope.slice(0, depth), method].join("."));
+        }
+        status = target ? "resolved" : "possible";
+      }
+      relationships.push({
+        from: call.from,
+        to: target?.qualifiedName ?? null,
+        fromKind: "symbol",
+        toKind: "symbol",
+        kind: "call",
+        status,
+        language: "python",
+        location: { file: file.candidate.path, line: call.line, endLine: call.endLine },
+        evidence: call.callee,
+      });
+    }
+  }
+  return relationships;
+}
+
 function extractAnnotations(definition: Node): string[] {
   const annotations: string[] = [];
   const parameters = definition.childForFieldName("parameters");
@@ -645,6 +784,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
         relationships.push({
           from: file.candidate.path,
           to: outcome.target,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: "resolved",
           language: "python",
@@ -664,6 +805,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
         relationships.push({
           from: file.candidate.path,
           to: null,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: "external",
           language: "python",
@@ -684,6 +827,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
         relationships.push({
           from: file.candidate.path,
           to: null,
+          fromKind: "file",
+          toKind: "file",
           kind: "import",
           status: outcome.reason === "ambiguous-module" ? "ambiguous" : "unresolved",
           language: "python",
@@ -701,11 +846,14 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
 
   const symbols = parsed.flatMap((file) => file.symbols);
   relationships.push(...resolveInheritance(parsed, symbols, index));
+  relationships.push(...resolvePythonCalls(parsed, index));
   for (const symbol of symbols) {
     if (symbol.exported) {
       relationships.push({
         from: symbol.file,
         to: symbol.qualifiedName,
+        fromKind: "file",
+        toKind: "symbol",
         kind: "export",
         status: "resolved",
         language: "python",
@@ -1040,8 +1188,10 @@ function resolveInheritance(
           }
         }
         relationships.push({
-          from: symbol.file,
+          from: symbol.qualifiedName,
           to: target,
+          fromKind: "symbol",
+          toKind: target === null ? "file" : "symbol",
           kind: "inheritance",
           status,
           language: "python",

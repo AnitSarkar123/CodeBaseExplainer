@@ -150,6 +150,8 @@ export async function analyzeRust(files: readonly RustSource[]): Promise<StaticL
           macros.push({
             from: source.path,
             to: null,
+            fromKind: "file",
+            toKind: "file",
             kind: "reference",
             status: "possible",
             language: "rust",
@@ -287,6 +289,8 @@ export async function analyzeRust(files: readonly RustSource[]): Promise<StaticL
       relationships.push({
         from: type?.qualifiedName ?? implementation.typeName,
         to: target?.qualifiedName ?? null,
+        fromKind: "symbol",
+        toKind: "symbol",
         kind: "reference",
         status,
         language: "rust",
