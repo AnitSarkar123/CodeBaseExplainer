@@ -4,12 +4,17 @@ export type LanguageId =
   | "typescript"
   | "javascript"
   | "python"
+  | "go"
+  | "rust"
+  | "java"
+  | "c"
+  | "cpp"
   | "unknown";
 
 export type StaticAnalysisEngine = "ts-morph" | "tree-sitter-wasm" | "line-static";
 
 export type LanguageAdapter = {
-  id: string;
+  id: LanguageId;
   displayName: string;
   extensions: readonly string[];
   engine: StaticAnalysisEngine;
@@ -43,6 +48,41 @@ const ADAPTERS: LanguageAdapter[] = [
     extensions: [".py", ".pyi"],
     engine: "tree-sitter-wasm",
     detect: (filePath) => filePath.endsWith(".py") || filePath.endsWith(".pyi"),
+  },
+  {
+    id: "go",
+    displayName: "Go",
+    extensions: [".go"],
+    engine: "tree-sitter-wasm",
+    detect: (filePath) => filePath.endsWith(".go"),
+  },
+  {
+    id: "rust",
+    displayName: "Rust",
+    extensions: [".rs"],
+    engine: "tree-sitter-wasm",
+    detect: (filePath) => filePath.endsWith(".rs"),
+  },
+  {
+    id: "java",
+    displayName: "Java",
+    extensions: [".java"],
+    engine: "tree-sitter-wasm",
+    detect: (filePath) => filePath.endsWith(".java"),
+  },
+  {
+    id: "c",
+    displayName: "C",
+    extensions: [".c", ".h"],
+    engine: "tree-sitter-wasm",
+    detect: (filePath) => [".c", ".h"].some((extension) => filePath.endsWith(extension)),
+  },
+  {
+    id: "cpp",
+    displayName: "C++",
+    extensions: [".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"],
+    engine: "tree-sitter-wasm",
+    detect: (filePath) => [".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"].some((extension) => filePath.endsWith(extension)),
   },
 ];
 

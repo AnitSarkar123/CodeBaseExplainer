@@ -4,7 +4,8 @@ The parser is an adapter registry with one common output contract.
 
 ## Language adapter interface
 
-Add a `LanguageAdapter` entry through `registerLanguageAdapter`:
+Add a `LanguageAdapter` entry through `registerLanguageAdapter` for file
+detection:
 
 - `id`: stable language identifier
 - `displayName`: human-readable name
@@ -12,7 +13,7 @@ Add a `LanguageAdapter` entry through `registerLanguageAdapter`:
 - `engine`: `ts-morph`, `tree-sitter-wasm`, or `line-static`
 - `detect(filePath)`: path-to-language detection
 
-Language-specific work stays outside [index.ts](/e:/Open-Source/cartograph/lib/parser/index.ts):
+Language-specific work stays outside [index.ts](../lib/parser/index.ts):
 
 1. Discover files and hash them in the walker.
 2. Extract imports and exports.
@@ -20,6 +21,13 @@ Language-specific work stays outside [index.ts](/e:/Open-Source/cartograph/lib/p
 4. Extract symbols with source locations.
 5. Detect framework-specific routes and entry points.
 6. Return only the common schema types.
+
+The Tree-sitter language implementations live under
+`lib/parser/static-languages/`; `index.ts` combines their common results with
+the ts-morph and Python parser outputs. Every adapter has its own focused
+fixture tests. A new Tree-sitter adapter must also be wired into
+`lib/parser/static-languages/index.ts`; registering a file extension alone
+does not enable parsing.
 
 The registry does not execute repository code and does not infer relationships.
 
@@ -49,7 +57,26 @@ Python project metadata is read statically from `pyproject.toml`, `setup.cfg`,
 never executed. FastAPI, Flask, and Django adapters recognize literal route
 patterns; dynamic patterns are reported as omitted.
 
-Both Tree-sitter packages provide WASM assets and do not require native parser
-binaries. The Python and TOML grammar assets are included in Next.js server
-output tracing and should be verified with the production build before
-deployment.
+Go, Rust, Java, C, and C++ each have a separate Tree-sitter WASM adapter. They
+read language manifests and project configuration as data, report relationships
+with source locations, and keep unresolved and ambiguous references explicit.
+Their per-language parsed/skipped/import totals are in
+`coverage.byLanguage`. No compiler or build system is invoked.
+
+These adapters are syntax-based, not compiler frontends. Go build tags, Rust
+conditional compilation and macro expansion, dynamic Gradle configuration,
+and C/C++ preprocessing are not evaluated. Rust `mod`, literal `#[path]`,
+`use`, and Cargo path dependencies are resolved only against analyzed files;
+macro invocations are reported as possible references. Include and module
+resolution only uses source files and static paths that can be matched
+unambiguously; a successful syntax parse does not imply compiler-level
+resolution.
+The C++ adapter reads `compile_commands.json` and directory-level CMake
+`include_directories`; it does not apply target-scoped include directories
+without a statically matched source list.
+The ambiguous `.h` suffix is classified as C; C++ headers use `.hh`, `.hpp`,
+or `.hxx` so a file is not assigned to both adapters by guesswork.
+
+Tree-sitter grammars and runtime are WASM assets and do not require native
+parser binaries. The Python, TOML, Go, Rust, Java, C, C++, and runtime WASM
+assets are included in Next.js server output tracing.

@@ -3,7 +3,7 @@
 
 import type { Role } from "../roles.ts";
 
-export const SCHEMA_VERSION = 7;
+export const SCHEMA_VERSION = 8;
 
 export type EdgeKind = "import" | "re-export" | "dynamic-import" | "require";
 
@@ -115,6 +115,11 @@ export type LanguageId =
   | "typescript"
   | "javascript"
   | "python"
+  | "go"
+  | "rust"
+  | "java"
+  | "c"
+  | "cpp"
   | "unknown";
 
 export type SourceLocation = {
@@ -130,8 +135,10 @@ export type UnifiedSymbolKind =
   | "function"
   | "async-function"
   | "class"
+  | "enum"
   | "method"
   | "interface"
+  | "trait"
   | "variable"
   | "parameter";
 
@@ -218,7 +225,10 @@ export type UnresolvedReason =
   | "alias-target-not-found"
   | "workspace-package-not-linked"
   | "subpath-import-not-found"
-  | "ambiguous-module";
+  | "ambiguous-module"
+  | "language-module-not-found"
+  | "ambiguous-language-reference"
+  | "unresolved-include";
 
 export type ImportStatus =
   | { status: "internal"; target: string }
@@ -267,6 +277,14 @@ export type Coverage = {
     /** Every failure, not a sample. */
     unresolved: UnresolvedImport[];
   };
+  byLanguage: Partial<Record<LanguageId, {
+    found: number;
+    parsed: number;
+    skipped: number;
+    imports: StatusCounts;
+    external: Record<ExternalKind, number>;
+    unresolvedByReason: Partial<Record<UnresolvedReason, number>>;
+  }>>;
   routes: {
     /** Route declarations left out because the method or the full pattern isn't written in the syntax. */
     omitted: OmittedRoute[];

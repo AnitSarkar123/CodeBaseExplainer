@@ -44,19 +44,22 @@ const UNRESOLVED_REASONS: readonly UnresolvedReason[] = [
   "workspace-package-not-linked",
   "subpath-import-not-found",
   "ambiguous-module",
+  "language-module-not-found",
+  "ambiguous-language-reference",
+  "unresolved-include",
 ];
 const PYTHON_SYMBOL_KINDS: readonly PythonSymbolKind[] = [
   "module", "package", "function", "async-function", "class", "method", "variable",
 ];
 const UNIFIED_SYMBOL_KINDS: readonly UnifiedSymbolKind[] = [
-  "module", "package", "directory", "function", "async-function", "class", "method",
-  "interface", "variable", "parameter",
+  "module", "package", "directory", "function", "async-function", "class", "enum", "method",
+  "interface", "trait", "variable", "parameter",
 ];
 const RELATIONSHIP_STATUSES: readonly RelationshipStatus[] = [
   "resolved", "possible", "ambiguous", "external", "unresolved",
 ];
 const LANGUAGE_IDS: readonly LanguageId[] = [
-  "typescript", "javascript", "python", "unknown",
+  "typescript", "javascript", "python", "go", "rust", "java", "c", "cpp", "unknown",
 ];
 
 export function serializeParseResult(result: ParseResult): string {
@@ -100,6 +103,24 @@ export function validateParseResult(value: unknown): ParseResult {
   const { found, parsed, skipped } = result.coverage.files;
   if (parsed !== result.files.length) throw new ContractError("$.coverage.files.parsed", `${parsed} but ${result.files.length} files listed`);
   if (found !== parsed + skipped) throw new ContractError("$.coverage.files.found", `${found} ≠ ${parsed} parsed + ${skipped} skipped`);
+  for (const [language, report] of Object.entries(result.coverage.byLanguage)) {
+    if (report && report.found !== report.parsed + report.skipped) {
+      throw new ContractError(
+        `$.coverage.byLanguage.${language}.found`,
+        `${report.found} ≠ ${report.parsed} parsed + ${report.skipped} skipped`,
+      );
+    }
+    if (
+      report
+      && report.imports.seen
+        !== report.imports.internal + report.imports.external + report.imports.excluded + report.imports.unresolved
+    ) {
+      throw new ContractError(
+        `$.coverage.byLanguage.${language}.imports.seen`,
+        "does not equal the sum of resolved, external, excluded and unresolved imports",
+      );
+    }
+  }
   return result;
 }
 
@@ -270,6 +291,29 @@ function coverage(value: unknown, at: string): Coverage {
   const imports = object(o.imports, `${at}.imports`);
   const byKind = object(imports.byKind, `${at}.imports.byKind`);
   const external = object(imports.external, `${at}.imports.external`);
+  const byLanguageObject = o.byLanguage === undefined ? {} : object(o.byLanguage, `${at}.byLanguage`);
+  const byLanguage: Coverage["byLanguage"] = {};
+  for (const [languageName, languageValue] of Object.entries(byLanguageObject)) {
+    const language = oneOf<LanguageId>(languageName, `${at}.byLanguage key`, LANGUAGE_IDS);
+    const report = object(languageValue, `${at}.byLanguage.${languageName}`);
+    const languageExternal = object(report.external, `${at}.byLanguage.${languageName}.external`);
+    byLanguage[language] = {
+      found: count(report.found, `${at}.byLanguage.${languageName}.found`),
+      parsed: count(report.parsed, `${at}.byLanguage.${languageName}.parsed`),
+      skipped: count(report.skipped, `${at}.byLanguage.${languageName}.skipped`),
+      imports: statusCounts(report.imports, `${at}.byLanguage.${languageName}.imports`),
+      external: {
+        package: count(languageExternal.package, `${at}.byLanguage.${languageName}.external.package`),
+        builtin: count(languageExternal.builtin, `${at}.byLanguage.${languageName}.external.builtin`),
+        "outside-root": count(languageExternal["outside-root"], `${at}.byLanguage.${languageName}.external.outside-root`),
+      },
+      unresolvedByReason: countsKeyedBy(
+        report.unresolvedByReason,
+        `${at}.byLanguage.${languageName}.unresolvedByReason`,
+        UNRESOLVED_REASONS,
+      ),
+    };
+  }
   const routes = object(o.routes, `${at}.routes`);
   return {
     ingestion: {
@@ -302,6 +346,7 @@ function coverage(value: unknown, at: string): Coverage {
       unresolvedByReason: countsKeyedBy(imports.unresolvedByReason, `${at}.imports.unresolvedByReason`, UNRESOLVED_REASONS),
       unresolved: array(imports.unresolved, `${at}.imports.unresolved`, unresolvedImport),
     },
+    byLanguage,
     routes: {
       omitted: array(routes.omitted, `${at}.routes.omitted`, omittedRoute),
       withheld: array(routes.withheld, `${at}.routes.withheld`, withheldRoutes),

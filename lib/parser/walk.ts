@@ -7,7 +7,7 @@ import type { ExcludedDirectory, Project, SkippedFile } from "./types.ts";
 
 export const CODE_EXTENSIONS = [
   ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
-  ".py", ".pyi",
+  ".py", ".pyi", ".go", ".rs", ".java", ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx",
 ];
 const DECLARATION = /\.d\.(ts|mts|cts)$|\.d\.[^/.]+\.ts$/;
 
@@ -202,6 +202,11 @@ function languageFor(fileName: string): string | null {
   if ([`.ts`, `.tsx`, `.mts`, `.cts`].includes(extension)) return "TypeScript";
   if ([`.js`, `.jsx`, `.mjs`, `.cjs`].includes(extension)) return "JavaScript";
   if ([`.py`, `.pyi`].includes(extension)) return "Python";
+  if (extension === ".go") return "Go";
+  if (extension === ".rs") return "Rust";
+  if (extension === ".java") return "Java";
+  if ([".c", ".h"].includes(extension)) return "C";
+  if ([".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx"].includes(extension)) return "C++";
   return null;
 }
 
