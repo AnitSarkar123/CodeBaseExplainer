@@ -1,5 +1,3 @@
-import type { Edge } from "../parser/types.ts";
-
 // Blast radius and dependency chain are the same walk over the edge list, one
 // following edges backwards and the other forwards. Pure and synchronous: the
 // browser already holds every edge, so the answer is arithmetic.
@@ -22,7 +20,7 @@ export type Adjacency = {
 
 // Type-only edges count here, unlike in loop detection: changing a type still
 // breaks whatever imports it, at compile time.
-export function adjacency(edges: readonly Edge[]): Adjacency {
+export function adjacency(edges: readonly { source: string; target: string }[]): Adjacency {
   const imports = new Map<string, Set<string>>();
   const importedBy = new Map<string, Set<string>>();
   for (const e of edges) {

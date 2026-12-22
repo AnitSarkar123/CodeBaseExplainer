@@ -714,6 +714,7 @@ Phase 0 (Foundation)
 | 7 | `lint`, `build`, symbol index builds | Source: search, goto def, find refs, call graph, type hierarchy |
 | 8 | `lint`, `build`, `pnpm eval` passes CI | Deployed app: all workspaces work on free tier |
 | 9 | `lint`, `build`, `pnpm eval` passes | Keyboard nav, a11y, empty states, error messages, docs complete |
+| 12 | `lint`, `build`, `test` (retrieval), benchmark prints | In Supabase: one chunk row per symbol plus a module row per file, `search` non-null, no source text stored |
 
 ---
 

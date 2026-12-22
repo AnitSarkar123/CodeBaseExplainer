@@ -217,6 +217,13 @@ judging them fine is not measurement. The requirement is that answer quality
 becomes a number; the method for producing that number is genuinely open at the
 time of writing, and it is the least settled part of this plan.
 
+**Retrieval quotes source it re-fetched, not source it stored.** The retrieval
+index holds only a tsvector, a hash and a line range per chunk. Any answer that
+quotes code re-fetches the file from GitHub at the analysed commit and checks
+the hash first, so a stale index can never be quoted as current code — but it
+also means retrieval answers need network access and fail loudly when the file
+has moved on.
+
 ## What has to be true before this ships
 
 Not "it looks right". Specifics:

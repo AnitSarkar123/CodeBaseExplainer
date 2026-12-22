@@ -2,6 +2,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { Project, ts } from "ts-morph";
 import { extractExports, extractImports } from "./extract.ts";
+import { extractTsSymbols } from "./ts-symbols.ts";
 import { dedupeEdges, fanCounts } from "./graph.ts";
 import { createResolver } from "./resolve.ts";
 import {
@@ -203,8 +204,13 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     }
   }
 
+  const tsSymbols: UnifiedSymbol[] = [];
   for (const { candidate, sourceFile } of parsed) {
     exportsOf.set(candidate.path, extractExports(sourceFile));
+    const language = languageIdForFile(candidate.path);
+    if (language === "typescript" || language === "javascript") {
+      tsSymbols.push(...extractTsSymbols(sourceFile, candidate.path, language));
+    }
     for (const found of extractImports(sourceFile)) {
       const specifier = found.literal ? found.specifier : found.expression;
       const outcome: ImportStatus = found.literal
@@ -367,6 +373,9 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     metadata: {},
   }));
   unifiedSymbols.push(...native.flatMap((result) => result.symbols));
+  // TypeScript and JavaScript come last so the array stays grouped by language
+  // family, and sorted by file then line like the other parsers emit them.
+  unifiedSymbols.push(...tsSymbols);
   const nativeEdgePaths = new Set(native.flatMap((result) => result.edges)
     .map((edge) => `${edge.source}\0${edge.target}`));
   const relationships: Relationship[] = [

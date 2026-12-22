@@ -30,6 +30,7 @@ import {
 } from "../lib/supabase/queue.ts";
 import { parseSelection, selectFiles } from "../lib/parser/index.ts";
 import { SCHEMA_VERSION } from "../lib/parser/types.ts";
+import { indexAnalysis } from "../lib/retrieval/index.ts";
 import { storeResult, storedCoverage } from "../lib/pipeline/store.ts";
 import { downloadArchive, parseRepositoryUrl } from "../lib/pipeline/github.ts";
 import type { Database, Json } from "../lib/supabase/database.types.ts";
@@ -189,6 +190,7 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
 
     await checkpoint("store", `Storing ${result.files.length.toLocaleString("en-US")} files`);
     const diff = await storeResult(db, { id: analysisId, organizationId: job.organizationId }, result);
+    await indexAnalysis(db, { id: analysisId, organizationId: job.organizationId }, selection, result);
 
     await assertAlive(db, job.msgId, signal);
     const finished = await db

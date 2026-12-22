@@ -10,6 +10,7 @@
     "test": "node --test \"lib/**/*.test.ts\"",
     "worker": "node --experimental-strip-types scripts/worker.ts",
     "benchmark-ingestion": "node --experimental-strip-types scripts/benchmark-ingestion.ts",
+    "benchmark-retrieval": "node --experimental-strip-types scripts/benchmark-retrieval.ts",
     "parse": "node scripts/parse.ts",
     "map-counts": "node scripts/map-counts.ts",
     "insights": "node scripts/insights.ts",

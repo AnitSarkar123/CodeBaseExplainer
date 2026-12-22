@@ -121,13 +121,15 @@ export async function estimateRepository(repository: Repository): Promise<Reposi
 // One file's bytes at one commit, or null when the file isn't there at that
 // commit. raw.githubusercontent.com serves the committed bytes, so their
 // sha256 is comparable with the hash the parser stored.
-export async function fetchFileAt({ owner, name }: Repository, sha: string, filePath: string): Promise<Buffer | null> {
+export async function fetchFileAt({ owner, name }: Repository, sha: string, filePath: string, signal?: AbortSignal): Promise<Buffer | null> {
   const what = `Fetching ${filePath} from ${owner}/${name} at ${sha.slice(0, 7)}`;
   const encoded = filePath.split("/").map(encodeURIComponent).join("/");
   const response = await withTimeout(what, API_TIMEOUT_MS, () =>
     fetch(`https://raw.githubusercontent.com/${owner}/${name}/${sha}/${encoded}`, {
       headers: githubHeaders("application/vnd.github.raw"),
-      signal: AbortSignal.timeout(API_TIMEOUT_MS),
+      // The caller's signal (a tool deadline, a cancelled request) joins the
+      // per-call timeout, so either can stop the fetch.
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(API_TIMEOUT_MS)]) : AbortSignal.timeout(API_TIMEOUT_MS),
     }),
   );
   if (response.status === 404) return null;

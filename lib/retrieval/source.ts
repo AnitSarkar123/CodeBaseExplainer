@@ -1,51 +1,30 @@
-import { createServerSupabase } from "../supabase/server";
-import { fetchFileAt } from "../pipeline/github";
-import { sha256 } from "node:crypto";
+import { createHash } from "node:crypto";
 
-/** Verify that the source text matches the stored hash. */
+import { fetchFileAt, type Repository } from "../pipeline/github.ts";
+
+/** Verify source text against the hash the index stored for it. */
 export async function sourceAtCommit(
-  repository: { owner: string; name: string },
+  repository: Repository,
   sha: string,
   path: string,
-  expectedHash: string
+  expectedHash: string,
+  // Injectable so tests can stand in for GitHub; production always uses the
+  // real fetcher.
+  fetchFile: (repository: Repository, sha: string, path: string, signal?: AbortSignal) => Promise<Buffer | null> = fetchFileAt,
+  signal?: AbortSignal,
 ): Promise<string> {
-  const buffer = await fetchFileAt(repository, sha, path);
+  const buffer = await fetchFile(repository, sha, path, signal);
   if (buffer === null) {
-    throw new Error(`File not found at ${repository.owner}/${repository.name}@${sha}: ${path}`);
+    throw new Error(`Source not found: ${repository.owner}/${repository.name}@${sha.slice(0, 7)} ${path}`);
   }
-  const hash = sha256(buffer).digest("hex");
+  const text = buffer.toString("utf8");
+  const hash = createHash("sha256").update(text).digest("hex");
   if (hash !== expectedHash) {
-    throw new Error(`Hash mismatch for ${path}: expected ${expectedHash}, got ${hash}`);
+    // A chunk indexed from one version must never be quoted as another
+    // version's code, so a mismatch is a hard error, not a warning.
+    throw new Error(
+      `Source changed since indexing: ${path} at ${sha.slice(0, 7)} hashes to ${hash}, the index holds ${expectedHash}`,
+    );
   }
-  return buffer.toString("utf-8");
-}
-
-/**
- * Retrieve the raw source text for a chunk.
- * - Uses the member-scoped client (RLS enforced).
- * - Throws on any failure (network, 404, hash mismatch).
- */
-export async function getChunkSource(
-  analysisId: string,
-  organizationId: string,
-  path: string,
-  start_line: number,
-  end_line: number
-): Promise<string> {
-  const supabase = createServerSupabase();
-  const { data, error } = await supabase
-    .from("retrieval_chunks")
-    .select("body")
-    .eq("analysis_id", analysisId)
-    .eq("organization_id", organizationId)
-    .eq("path", path)
-    .eq("start_line", start_line)
-    .eq("end_line", end_line)
-    .single();
-
-  if (error) {
-    throw new Error(`Failed to fetch chunk source: ${error.message}`);
-  }
-
-  return data.body;
+  return text;
 }

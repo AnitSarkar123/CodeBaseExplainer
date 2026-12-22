@@ -7,6 +7,7 @@ import { SCHEMA_VERSION } from "../parser/types.ts";
 import type { Database, Enums } from "../supabase/database.types.ts";
 import { downloadArchive, estimateRepository, resolveRefCommit, type Repository } from "./github.ts";
 import { STALE_AFTER_MS } from "./stages.ts";
+import { indexAnalysis } from "../retrieval/index.ts";
 import { storeResult, storedCoverage } from "./store.ts";
 import { enqueueParseJob } from "./queue.ts";
 
@@ -87,6 +88,7 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
       `Storing ${count(result.coverage.files.found, "file")}, ${count(result.edges.length, "edge")} and ${count(result.routes.length, "route")}`,
     );
     const diff = await storeResult(db, { id: analysisId, organizationId }, result);
+    await indexAnalysis(db, { id: analysisId, organizationId }, selection, result);
 
     await update(db, claimed, {
       status: "complete",
