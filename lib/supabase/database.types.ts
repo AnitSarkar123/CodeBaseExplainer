@@ -817,6 +817,99 @@ export type Database = {
           },
         ]
       }
+      chat_sessions: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          title: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          title?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          title?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_sessions_analysis_id_organization_id_fkey"
+            columns: ["analysis_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "chat_sessions_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      chat_messages: {
+        Row: {
+          id: string
+          organization_id: string
+          session_id: string
+          role: string
+          content: string
+          tool_name: string | null
+          tool_result: Json | null
+          citations: Json | null
+          summary: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          session_id: string
+          role: string
+          content: string
+          tool_name?: string | null
+          tool_result?: Json | null
+          citations?: Json | null
+          summary?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          session_id?: string
+          role?: string
+          content?: string
+          tool_name?: string | null
+          tool_result?: Json | null
+          citations?: Json | null
+          summary?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "chat_messages_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "chat_messages_session_id_organization_id_fkey"
+            columns: ["session_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "chat_sessions"
+            referencedColumns: ["id", "organization_id"]
+          }
+        ]
+      },
       retrieval_chunks: {
         Row: {
           analysis_id: string

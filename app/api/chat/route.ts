@@ -1,0 +1,89 @@
+import { auth } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+
+import { createServerSupabase } from "@/lib/supabase/server";
+import { runAgent, MAX_STEPS } from "@/lib/agent/chat/agent";
+import { appendMessages, getSession, renameSessionFromMessage } from "@/lib/agent/chat/store";
+import type { Citation } from "@/lib/agent/chat/types";
+
+// POST /api/chat — one conversational turn, streamed as server-sent events.
+// Body: { sessionId, message }. The session binds the analysis; the agent is
+// bound to that analysis for the whole run and can never be pointed elsewhere.
+
+export const maxDuration = 60;
+
+export async function POST(request: Request): Promise<Response> {
+  const { userId, orgId } = await auth();
+  if (!userId || !orgId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "expected a JSON body" }, { status: 400 });
+  }
+  const parsed = body as { sessionId?: unknown; message?: unknown };
+  if (typeof parsed.sessionId !== "string" || typeof parsed.message !== "string" || parsed.message.trim() === "") {
+    return NextResponse.json({ error: "sessionId and message are required" }, { status: 400 });
+  }
+  const userMessage: string = parsed.message;
+  if (userMessage.length > 8_000) {
+    return NextResponse.json({ error: "message too long" }, { status: 400 });
+  }
+
+  const db = await createServerSupabase();
+  // RLS decides whether this session exists for this member.
+  const session = await getSession(db, parsed.sessionId);
+  if (!session) return NextResponse.json({ error: "session not found" }, { status: 404 });
+
+  await appendMessages(db, session.organization_id, session.id, [{ role: "user", content: parsed.message }]);
+  if (session.title === "New chat") await renameSessionFromMessage(db, session.id, parsed.message);
+
+  const encoder = new TextEncoder();
+  const requestSignal = request.signal;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let answer = "";
+      let citations: Citation[] = [];
+      const toolsUsed: string[] = [];
+      try {
+        for await (const event of runAgent({
+          db,
+          analysisId: session.analysis_id,
+          userMessage,
+          signal: requestSignal,
+        })) {
+          if (event.type === "answer") {
+            answer += event.text;
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          } else if (event.type === "citations") {
+            citations = event.citations;
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          } else if (event.type === "tool_result" && !event.cached) {
+            toolsUsed.push(event.tool);
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          } else if (event.type !== "status") {
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+          }
+        }
+        await appendMessages(db, session.organization_id, session.id, [
+          { role: "assistant", content: answer, citations, toolName: toolsUsed.length > 0 ? toolsUsed.join(",") : undefined, toolResult: { steps: MAX_STEPS, toolsUsed } },
+        ]);
+        controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "the chat request failed";
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: "error", message })}\n\n`));
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+    },
+  });
+}
