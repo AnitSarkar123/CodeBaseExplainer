@@ -361,6 +361,10 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     location: { file: symbol.file, line: symbol.line, endLine: symbol.endLine },
     exported: symbol.exported,
     evidence: [...symbol.decorators, ...symbol.bases, ...symbol.annotations],
+    filePath: symbol.file,
+    signature: undefined,
+    docComment: undefined,
+    metadata: {},
   }));
   unifiedSymbols.push(...native.flatMap((result) => result.symbols));
   const nativeEdgePaths = new Set(native.flatMap((result) => result.edges)
@@ -387,6 +391,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
       language: languageIdForFile(edge.source),
       location: { file: edge.source, line: edge.line, endLine: edge.line },
       evidence: edge.specifier,
+      filePath: edge.source,
+      metadata: {},
     });
   }
   for (const reference of externalReferences) {
@@ -400,6 +406,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
       language: languageIdForFile(reference.from),
       location: { file: reference.from, line: reference.line, endLine: reference.line },
       evidence: reference.specifier,
+      filePath: reference.from,
+      metadata: {},
     });
   }
   const unresolvedReferences: UnifiedUnresolvedReference[] = [
@@ -423,6 +431,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
       language: languageIdForFile(reference.from),
       location: reference.location,
       evidence: reference.specifier,
+      filePath: reference.from,
+      metadata: {},
     });
   }
   for (const reference of native.flatMap((result) => result.externalReferences)) {
@@ -436,6 +446,8 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
       language: languageIdForFile(reference.from),
       location: { file: reference.from, line: reference.line, endLine: reference.line },
       evidence: reference.specifier,
+      filePath: reference.from,
+      metadata: {},
     });
   }
 

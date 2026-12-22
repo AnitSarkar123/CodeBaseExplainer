@@ -245,6 +245,8 @@ export async function parseGoSources(files: readonly GoSourceFile[]): Promise<St
             language: "go",
             location: { file: file.path, line: imported.line, endLine: null },
             evidence: imported.specifier,
+            filePath: file.path,
+            metadata: {},
           });
           continue;
         }
@@ -606,6 +608,10 @@ function makeSymbol(
       && firstCharacter.toUpperCase() === firstCharacter
       && firstCharacter.toLowerCase() !== firstCharacter,
     evidence: [evidence],
+    filePath: file,
+    signature: undefined,
+    docComment: undefined,
+    metadata: {},
   };
 }
 
@@ -641,6 +647,8 @@ function syntaxRelationship(file: string, node: Node, evidence: string): Relatio
     language: "go",
     location: { file, line: node.startPosition.row + 1, endLine: node.endPosition.row + 1 },
     evidence,
+    filePath: file,
+    metadata: {},
   };
 }
 

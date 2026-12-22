@@ -649,6 +649,8 @@ function resolvePythonCalls(
         language: "python",
         location: { file: file.candidate.path, line: call.line, endLine: call.endLine },
         evidence: call.callee,
+        filePath: file.candidate.path,
+        metadata: {},
       });
     }
   }
@@ -791,6 +793,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
           language: "python",
           location: { file: file.candidate.path, line: found.line, endLine: found.line },
           evidence: found.statement,
+          filePath: file.candidate.path,
+          metadata: {},
         });
       } else if (outcome.status === "external") {
         external++;
@@ -812,6 +816,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
           language: "python",
           location: { file: file.candidate.path, line: found.line, endLine: found.line },
           evidence: found.statement,
+          filePath: file.candidate.path,
+          metadata: {},
         });
       } else {
         unresolved++;
@@ -834,6 +840,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
           language: "python",
           location: { file: file.candidate.path, line: found.line, endLine: found.line },
           evidence: found.statement,
+          filePath: file.candidate.path,
+          metadata: {},
         });
       }
     }
@@ -859,6 +867,8 @@ function resolvePythonFiles(parsed: ParsedPythonFile[], projects: PythonProject[
         language: "python",
         location: { file: symbol.file, line: symbol.line, endLine: symbol.endLine },
         evidence: symbol.qualifiedName,
+        filePath: symbol.file,
+        metadata: {},
       });
     }
   }
@@ -1197,6 +1207,8 @@ function resolveInheritance(
           language: "python",
           location: { file: symbol.file, line: symbol.line, endLine: symbol.line },
           evidence: base,
+          filePath: symbol.file,
+          metadata: {},
         });
       }
     }

@@ -379,6 +379,10 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
                 location: location(file.path, node.startPosition.row + 1, node.endPosition.row + 1),
                 exported: isPublic(node),
                 evidence: [node.text.split(/\r?\n/, 1)[0].trim()],
+                filePath: file.path,
+                signature: undefined,
+                docComment: undefined,
+                metadata: {},
               });
               javaTypes.push({ name, qualifiedName, file: file.path, packageName });
               for (const inheritance of node.namedChildren.filter((child) =>
@@ -422,6 +426,10 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
                     location: location(file.path, member.startPosition.row + 1, member.endPosition.row + 1),
                     exported: isPublic(member),
                     evidence: isMain ? [signature, "public static void main"] : [signature],
+                    filePath: file.path,
+                    signature: undefined,
+                    docComment: undefined,
+                    metadata: {},
                   });
                 }
                 for (const member of body.namedChildren) {
@@ -524,6 +532,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
             language: "java",
             location: location(file, entry.line, null),
             evidence: entry.specifier,
+            filePath: file,
+            metadata: {},
           });
         } else if (packageDirs.length > 1) {
           counts.unresolved += 1;
@@ -596,6 +606,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
         language: "java",
         location: location(reference.file, reference.line, reference.endLine),
         evidence: reference.evidence,
+        filePath: reference.file,
+        metadata: {},
       });
     } else if (resolved.status === "external") {
       relationships.push({
@@ -608,6 +620,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
         language: "java",
         location: location(reference.file, reference.line, reference.endLine),
         evidence: reference.evidence,
+        filePath: reference.file,
+        metadata: {},
       });
     } else {
       const ambiguous = resolved.status === "ambiguous";
@@ -621,6 +635,8 @@ export async function analyzeJava(files: readonly JavaInputFile[]): Promise<Stat
         language: "java",
         location: location(reference.file, reference.line, reference.endLine),
         evidence: reference.evidence,
+        filePath: reference.file,
+        metadata: {},
       });
       unresolved(
         reference.from,

@@ -11,6 +11,8 @@ const FILE_CHUNK = 1000;
 const EDGE_CHUNK = 2000;
 const ROLE_CHUNK = 2000;
 const ROUTE_CHUNK = 2000;
+const SYMBOL_CHUNK = 500;
+const RELATIONSHIP_CHUNK = 500;
 
 // The skipped-file list lives in the files table; storing it twice would let
 // the two disagree.
@@ -99,6 +101,44 @@ export async function storeResult(
     const { error } = await db.rpc("insert_routes", { p_analysis_id: analysis.id, p_routes: result.routes.slice(i, i + ROUTE_CHUNK) });
     if (error) throw new Error(`Storing routes failed: ${error.message}`);
   }
+
+  // Symbols and relationships are matched to stored files by path, same as edges/routes/roles.
+  const symbols: Json = result.analysis.symbols.map((s) => ({
+    file: s.filePath,
+    kind: s.kind,
+    language: s.language,
+    qualified_name: s.qualifiedName,
+    name: s.name,
+    source_range: { start: s.location.line, end: s.location.endLine ?? s.location.line },
+    exported: s.exported,
+    evidence: s.evidence,
+    signature: s.signature ?? null,
+    doc_comment: s.docComment ?? null,
+    metadata: (s.metadata ?? {}) as Json,
+  }));
+  for (let i = 0; i < symbols.length; i += SYMBOL_CHUNK) {
+    const { error } = await db.rpc("insert_symbols", { p_analysis_id: analysis.id, p_symbols: symbols.slice(i, i + SYMBOL_CHUNK) });
+    if (error) throw new Error(`Storing symbols failed: ${error.message}`);
+  }
+
+  const relationships: Json = result.analysis.relationships.map((r) => ({
+    file: r.filePath,
+    kind: r.kind,
+    language: r.language,
+    from_kind: r.fromKind,
+    from_qualified_name: r.from,
+    to_kind: r.toKind,
+    to_qualified_name: r.to,
+    source_range: { start: r.location.line, end: r.location.endLine ?? r.location.line },
+    resolution_status: r.status,
+    evidence: r.evidence,
+    metadata: (r.metadata ?? {}) as Json,
+  }));
+  for (let i = 0; i < relationships.length; i += RELATIONSHIP_CHUNK) {
+    const { error } = await db.rpc("insert_relationships", { p_analysis_id: analysis.id, p_relationships: relationships.slice(i, i + RELATIONSHIP_CHUNK) });
+    if (error) throw new Error(`Storing relationships failed: ${error.message}`);
+  }
+
   return diff;
 }
 

@@ -12,7 +12,7 @@ import { foldDirectories } from "@/lib/graph/fold";
 import type { Selection } from "@/lib/graph/highlight";
 import type { Direction } from "@/lib/graph/reach";
 import { clampOffset, groupId, MAX_ROWS, rankGroupFiles } from "@/lib/graph/view";
-import type { Coverage, Edge, ParsedFile, Route } from "@/lib/parser/types";
+import type { Coverage, Edge, ParsedFile, Relationship, Route, UnifiedSymbol } from "@/lib/parser/types";
 import type { ModelRole } from "@/lib/roles";
 import { CategoryRail } from "./category-rail";
 import { DetailPane, type RepositoryFacts, type Tab } from "./detail-pane";
@@ -20,6 +20,7 @@ import { targetKey, type ExplainTarget, type ExplanationState, type Freshness } 
 import { DependencyMap } from "./map/dependency-map";
 import { RouteTable } from "./route-table";
 import { Shell } from "./shell";
+import { SymbolPanel } from "./symbol-panel";
 
 // Owns what the map, the rail and the pane share: which folders are open,
 // what's selected, what's hovered, which category is picked, and what the pane
@@ -31,6 +32,8 @@ export function AnalysisView({
   edges,
   routes,
   routeCoverage,
+  symbols,
+  relationships,
   modelRoles: storedModelRoles,
   analysisId,
   commitSha,
@@ -40,6 +43,8 @@ export function AnalysisView({
   edges: Edge[];
   routes: Route[];
   routeCoverage: Coverage["routes"];
+  symbols: UnifiedSymbol[];
+  relationships: Relationship[];
   /** Roles the model gave files no convention identified, by path. */
   modelRoles: Record<string, ModelRole>;
   analysisId: string;
@@ -58,9 +63,9 @@ export function AnalysisView({
   const [walk, setWalk] = useState<Direction | null>(null);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
-  // The centre column shows the map or the route table; the rail and the pane
-  // keep working on either.
-  const [centre, setCentre] = useState<"map" | "routes">("map");
+  // The centre column shows the map, the route table or the symbol list; the
+  // rail and the pane keep working on all three.
+  const [centre, setCentre] = useState<"map" | "routes" | "symbols">("map");
   // Explanations fetched on this page, by file or folder, so moving the
   // selection away and back finds the answer still there without asking again.
   const [explanations, setExplanations] = useState<ReadonlyMap<string, ExplanationState>>(() => new Map());
@@ -179,6 +184,7 @@ export function AnalysisView({
           <div role="tablist" className="flex h-7 shrink-0 items-end gap-3 border-b border-line bg-surface px-3 text-[11px]">
             <CentreTab label="Map" on={centre === "map"} onClick={() => setCentre("map")} />
             <CentreTab label="Routes" count={routes.length} on={centre === "routes"} onClick={() => setCentre("routes")} />
+            <CentreTab label="Symbols" count={symbols.length} on={centre === "symbols"} onClick={() => setCentre("symbols")} />
           </div>
           <div className="relative min-h-0 flex-1">
             {/* The map stays mounted under the table, so switching back keeps its viewport. */}
@@ -205,6 +211,16 @@ export function AnalysisView({
               <RouteTable
                 routes={routes}
                 coverage={routeCoverage}
+                selection={selection}
+                hover={hover}
+                onReveal={reveal}
+                onHover={setHover}
+              />
+            )}
+            {centre === "symbols" && (
+              <SymbolPanel
+                symbols={symbols}
+                relationships={relationships}
                 selection={selection}
                 hover={hover}
                 onReveal={reveal}

@@ -44,6 +44,24 @@ export async function loadStoredAnalysis(
     db.from("routes").select("file_id, method, path, line").eq("analysis_id", analysis.id).order("id").range(from, to),
   );
 
+  const symbols = await readAll((from, to) =>
+    db
+      .from("symbols")
+      .select("file_id, kind, language, qualified_name, name, source_range, exported, evidence, signature, doc_comment, metadata")
+      .eq("analysis_id", analysis.id)
+      .order("id")
+      .range(from, to),
+  );
+
+  const relationships = await readAll((from, to) =>
+    db
+      .from("relationships")
+      .select("file_id, kind, language, from_kind, from_qualified_name, to_kind, to_qualified_name, source_range, resolution_status, evidence, metadata")
+      .eq("analysis_id", analysis.id)
+      .order("id")
+      .range(from, to),
+  );
+
   const pathOf = new Map(files.map((f) => [f.id, f.path]));
   const parsed = files.filter((f) => f.skip_reason === null);
   const skipped = files.filter((f) => f.skip_reason !== null);
@@ -99,6 +117,44 @@ export async function loadStoredAnalysis(
     },
     // Config problems aren't stored; nothing on the map reads them.
     configs: [],
+    analysis: {
+      symbols: symbols.map((s) => {
+        const file = pathOf.get(s.file_id) ?? "";
+        const sr = s.source_range as { start: number; end: number } | null;
+        const line = sr?.start ?? 0;
+        return {
+          filePath: file,
+          kind: s.kind,
+          language: s.language,
+          qualifiedName: s.qualified_name,
+          name: s.name,
+          location: { file, line, endLine: sr ? sr.end : null },
+          exported: s.exported,
+          evidence: s.evidence,
+          signature: s.signature ?? undefined,
+          docComment: s.doc_comment ?? undefined,
+          metadata: (s.metadata as Record<string, unknown>) ?? {},
+        };
+      }),
+      relationships: relationships.map((r) => {
+        const file = pathOf.get(r.file_id) ?? "";
+        const sr = r.source_range as { start: number; end: number } | null;
+        const line = sr?.start ?? 0;
+        return {
+          filePath: file,
+          kind: r.kind,
+          language: r.language,
+          from: r.from_qualified_name,
+          to: r.to_qualified_name,
+          fromKind: r.from_kind,
+          toKind: r.to_kind,
+          location: { file, line, endLine: sr ? sr.end : null },
+          status: r.resolution_status,
+          evidence: r.evidence,
+          metadata: (r.metadata as Record<string, unknown>) ?? {},
+        };
+      }),
+    },
   });
   return { result, modelRoles };
 }

@@ -671,6 +671,218 @@ export type Database = {
           },
         ]
       }
+      symbols: {
+        Row: {
+          analysis_id: string
+          doc_comment: string | null
+          evidence: Json
+          exported: boolean
+          file_id: string
+          id: string
+          kind: string
+          language: string
+          metadata: Json
+          name: string
+          organization_id: string
+          qualified_name: string
+          signature: string | null
+          source_range: Json
+        }
+        Insert: {
+          analysis_id: string
+          doc_comment?: string | null
+          evidence?: Json
+          exported: boolean
+          file_id: string
+          id?: string
+          kind: string
+          language: string
+          metadata?: Json
+          name: string
+          organization_id: string
+          qualified_name: string
+          signature?: string | null
+          source_range: Json
+        }
+        Update: {
+          analysis_id?: string
+          doc_comment?: string | null
+          evidence?: Json
+          exported?: boolean
+          file_id?: string
+          id?: string
+          kind?: string
+          language?: string
+          metadata?: Json
+          name?: string
+          organization_id?: string
+          qualified_name?: string
+          signature?: string | null
+          source_range?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "symbols_analysis_id_organization_id_fkey"
+            columns: ["analysis_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "symbols_file_id_organization_id_fkey"
+            columns: ["file_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "files"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "symbols_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      relationships: {
+        Row: {
+          analysis_id: string
+          evidence: string
+          file_id: string
+          from_kind: string
+          from_qualified_name: string
+          id: string
+          kind: string
+          language: string
+          metadata: Json
+          organization_id: string
+          resolution_status: Database["public"]["Enums"]["relationship_resolution"]
+          source_range: Json
+          to_kind: string
+          to_qualified_name: string | null
+        }
+        Insert: {
+          analysis_id: string
+          evidence: string
+          file_id: string
+          from_kind: string
+          from_qualified_name: string
+          id?: string
+          kind: string
+          language: string
+          metadata?: Json
+          organization_id: string
+          resolution_status: Database["public"]["Enums"]["relationship_resolution"]
+          source_range: Json
+          to_kind: string
+          to_qualified_name?: string | null
+        }
+        Update: {
+          analysis_id?: string
+          evidence?: string
+          file_id?: string
+          from_kind?: string
+          from_qualified_name?: string
+          id?: string
+          kind?: string
+          language?: string
+          metadata?: Json
+          organization_id?: string
+          resolution_status?: Database["public"]["Enums"]["relationship_resolution"]
+          source_range?: Json
+          to_kind?: string
+          to_qualified_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "relationships_analysis_id_organization_id_fkey"
+            columns: ["analysis_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "relationships_file_id_organization_id_fkey"
+            columns: ["file_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "files"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "relationships_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      retrieval_chunks: {
+        Row: {
+          analysis_id: string
+          chunk_kind: string
+          content_hash: string
+          created_at: string
+          end_line: number
+          id: string
+          language: string
+          organization_id: string
+          path: string
+          search: unknown
+          start_line: number
+          symbol_kind: string | null
+          symbol_name: string | null
+          token_estimate: number
+        }
+        Insert: {
+          analysis_id: string
+          chunk_kind: string
+          content_hash: string
+          created_at?: string
+          end_line: number
+          id?: string
+          language: string
+          organization_id: string
+          path: string
+          search?: unknown
+          start_line: number
+          symbol_kind?: string | null
+          symbol_name?: string | null
+          token_estimate: number
+        }
+        Update: {
+          analysis_id?: string
+          chunk_kind?: string
+          content_hash?: string
+          created_at?: string
+          end_line?: number
+          id?: string
+          language?: string
+          organization_id?: string
+          path?: string
+          search?: unknown
+          start_line?: number
+          symbol_kind?: string | null
+          symbol_name?: string | null
+          token_estimate?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "retrieval_chunks_analysis_id_organization_id_fkey"
+            columns: ["analysis_id", "organization_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id", "organization_id"]
+          },
+          {
+            foreignKeyName: "retrieval_chunks_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -753,6 +965,14 @@ export type Database = {
         Args: { p_analysis_id: string; p_routes: Json }
         Returns: number
       }
+      insert_symbols: {
+        Args: { p_analysis_id: string; p_symbols: Json }
+        Returns: number
+      }
+      insert_relationships: {
+        Args: { p_analysis_id: string; p_relationships: Json }
+        Returns: number
+      }
       job_is_cancelled: {
         Args: { p_msg_id: number }
         Returns: boolean
@@ -772,6 +992,10 @@ export type Database = {
         Args: { p_delay_seconds?: number; p_msg_id: number; p_reason?: string }
         Returns: boolean
       }
+      replace_retrieval_chunks: {
+        Args: { p_analysis_id: string; p_chunks: Json }
+        Returns: number
+      }
       schedule_cron_job: {
         Args: { p_command: string; p_name: string; p_schedule: string }
         Returns: undefined
@@ -780,6 +1004,7 @@ export type Database = {
     Enums: {
       analysis_stage: "fetch" | "select" | "parse" | "store"
       analysis_status: "queued" | "running" | "complete" | "failed"
+      relationship_resolution: "resolved" | "possible" | "ambiguous" | "external" | "unresolved"
     }
     CompositeTypes: {
       [_ in never]: never

@@ -182,6 +182,8 @@ test("resolves package wildcard imports to exact source directories without file
         endLine: null,
       },
       evidence: "lib.*",
+      filePath: "module/src/main/java/app/UsesLibrary.java",
+      metadata: {},
     },
   ]);
 });

@@ -156,6 +156,10 @@ function collectSymbols(
           location: { file, line: node.startPosition.row + 1, endLine: node.endPosition.row + 1 },
           exported: false,
           evidence: [node.text],
+          filePath: file,
+          signature: undefined,
+          docComment: undefined,
+          metadata: {},
         });
       }
     } else if (node.type === "struct_specifier") {
@@ -169,6 +173,10 @@ function collectSymbols(
           location: { file, line: node.startPosition.row + 1, endLine: node.endPosition.row + 1 },
           exported: false,
           evidence: [node.text],
+          filePath: file,
+          signature: undefined,
+          docComment: undefined,
+          metadata: {},
         });
       }
     } else if (node.type === "function_definition") {
@@ -183,6 +191,10 @@ function collectSymbols(
           location: { file, line: node.startPosition.row + 1, endLine: node.endPosition.row + 1 },
           exported: !node.namedChildren.some((child) => child.type === "storage_class_specifier" && child.text === "static"),
           evidence: [node.text],
+          filePath: file,
+          signature: undefined,
+          docComment: undefined,
+          metadata: {},
         });
       }
     } else if (node.type === "declaration" && isFileScope(node)) {
@@ -200,6 +212,10 @@ function collectSymbols(
               child.type === "storage_class_specifier" && child.text === "static",
             ),
             evidence: [node.text],
+            filePath: file,
+            signature: undefined,
+            docComment: undefined,
+            metadata: {},
           });
         }
       }

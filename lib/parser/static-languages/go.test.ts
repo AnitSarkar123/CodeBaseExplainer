@@ -52,6 +52,8 @@ test("resolves imports within the module and active Go workspace", async () => {
       language: "go",
       location: { file: "cmd/app/other.go", line: 2, endLine: null },
       evidence: "example.com/acme/lib/pkg",
+      filePath: "cmd/app/other.go",
+      metadata: {},
     },
   ]);
   assert.equal(result.coverage.imports.internal, 2);

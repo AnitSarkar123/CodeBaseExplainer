@@ -144,13 +144,23 @@ export type UnifiedSymbolKind =
 
 export type UnifiedSymbol = {
   name: string;
-  /** Unique across the analysis: the module path plus the scope, so two files can't collide. */
+  /** Unique within a file: the module path plus the scope. Not globally unique —
+   * C uses bare names, Go uses package name not path. DB key is
+   * (analysis_id, file_id, qualified_name). */
   qualifiedName: string;
   kind: UnifiedSymbolKind;
   language: LanguageId;
   location: SourceLocation;
   exported: boolean;
   evidence: string[];
+  /** The file this symbol belongs to (repository-relative path). */
+  filePath: string;
+  /** Optional signature text (function/method signature, class declaration, etc.). */
+  signature?: string;
+  /** Optional doc comment attached to the symbol. */
+  docComment?: string;
+  /** Arbitrary language-specific metadata. */
+  metadata?: Record<string, unknown>;
 };
 
 export type RelationshipStatus =
@@ -176,6 +186,10 @@ export type Relationship = {
   language: LanguageId;
   location: SourceLocation;
   evidence: string;
+  /** The file this relationship was extracted from (repository-relative path). */
+  filePath: string;
+  /** Optional arbitrary metadata. */
+  metadata?: Record<string, unknown>;
 };
 
 export type DirectoryRecord = {

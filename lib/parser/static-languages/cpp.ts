@@ -170,6 +170,8 @@ export async function parseCpp(
           language: "cpp",
           location: { file: from, line: include.line, endLine: include.line },
           evidence: include.specifier,
+          filePath: from,
+          metadata: {},
         });
       } else if (outcome.status === "external") {
         counts.external++;
@@ -190,6 +192,8 @@ export async function parseCpp(
           language: "cpp",
           location: { file: from, line: include.line, endLine: include.line },
           evidence: include.specifier,
+          filePath: from,
+          metadata: {},
         });
       } else {
         counts.unresolved++;
@@ -214,6 +218,8 @@ export async function parseCpp(
           language: "cpp",
           location: { file: from, line: include.line, endLine: include.line },
           evidence: include.specifier,
+          filePath: from,
+          metadata: {},
         });
       }
     }
@@ -341,6 +347,8 @@ function walkSymbols(
             language: "cpp",
             location: location(file, base),
             evidence: base.text,
+            filePath: file,
+            metadata: {},
           });
         }
       }
@@ -403,6 +411,10 @@ function makeSymbol(
     location: location(file, node),
     exported: false,
     evidence: template ? [template] : [],
+    filePath: file,
+    signature: undefined,
+    docComment: undefined,
+    metadata: {},
   };
 }
 

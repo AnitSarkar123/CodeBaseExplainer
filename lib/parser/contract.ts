@@ -205,6 +205,10 @@ function unifiedAnalysis(value: unknown, at: string): UnifiedAnalysisSchema {
         },
         exported: boolean(symbol.exported, `${itemAt}.exported`),
         evidence: array(symbol.evidence, `${itemAt}.evidence`, string),
+        filePath: string(symbol.filePath, `${itemAt}.filePath`),
+        signature: symbol.signature === undefined ? undefined : string(symbol.signature, `${itemAt}.signature`),
+        docComment: symbol.docComment === undefined ? undefined : string(symbol.docComment, `${itemAt}.docComment`),
+        metadata: symbol.metadata === undefined ? undefined : object(symbol.metadata, `${itemAt}.metadata`),
       };
     }),
     relationships: array(o.relationships, `${at}.relationships`, (item, itemAt) => {
@@ -224,6 +228,8 @@ function unifiedAnalysis(value: unknown, at: string): UnifiedAnalysisSchema {
           endLine: location.endLine === null ? null : count(location.endLine, `${itemAt}.location.endLine`),
         },
         evidence: string(relationship.evidence, `${itemAt}.evidence`),
+        filePath: string(relationship.filePath, `${itemAt}.filePath`),
+        metadata: relationship.metadata === undefined ? undefined : object(relationship.metadata, `${itemAt}.metadata`),
       };
     }),
     unresolvedReferences: array(o.unresolvedReferences, `${at}.unresolvedReferences`, (item, itemAt) => {

@@ -31,6 +31,8 @@ export default async function AnalysisPage({ params }: PageProps<"/analyses/[id]
           edges={result.edges}
           routes={result.routes}
           routeCoverage={result.coverage.routes}
+          symbols={result.analysis.symbols}
+          relationships={result.analysis.relationships}
           modelRoles={modelRoles}
           analysisId={header.analysisId}
           commitSha={header.commitSha}

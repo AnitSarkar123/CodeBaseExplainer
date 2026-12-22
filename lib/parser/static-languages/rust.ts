@@ -161,6 +161,8 @@ export async function analyzeRust(files: readonly RustSource[]): Promise<StaticL
               endLine: node.endPosition.row + 1,
             },
             evidence: node.text.split(/[!(]/, 1)[0]?.trim() ?? node.text,
+            filePath: source.path,
+            metadata: {},
           });
         }
         const uses = collectRustUses(tree.rootNode, modulePath);
@@ -296,6 +298,8 @@ export async function analyzeRust(files: readonly RustSource[]): Promise<StaticL
         language: "rust",
         location: { file: file.path, line: implementation.line, endLine: implementation.line },
         evidence: implementation.evidence,
+        filePath: file.path,
+        metadata: {},
       });
       if (status !== "resolved") {
         unresolvedReferences.push({
@@ -571,6 +575,10 @@ function makeRustSymbol(
     location: { file, line: node.startPosition.row + 1, endLine: node.endPosition.row + 1 },
     exported,
     evidence: [node.text.split(/\r?\n/, 1)[0].trim()],
+    filePath: file,
+    signature: undefined,
+    docComment: undefined,
+    metadata: {},
   };
 }
 
