@@ -1,5 +1,5 @@
 import type { Args } from "../validate.ts";
-import { allowFields, intArg, stringArg } from "../validate.ts";
+import { allowFields, intArg, repoPathArg, stringArg } from "../validate.ts";
 import { NotFoundError, PAGE_DEFAULT, PAGE_MAX, ToolUnavailableError } from "../result.ts";
 import { ToolContext } from "../context.ts";
 import { success, type ToolSuccess } from "../result.ts";
@@ -62,6 +62,25 @@ export function toSymbolHit(row: {
 }
 
 const SYMBOL_SELECT = "name,qualified_name,kind,language,exported,doc_comment,source_range,file:files(path)";
+
+// The file outline: every symbol stored for one file, ordered by line.
+export async function listSymbols(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: SymbolHit[] }>> {
+  allowFields(args, ["path", "limit", "timeoutMs"]);
+  const path = repoPathArg(args, "path")!;
+  const limit = intArg(args, "limit", { min: 1, max: PAGE_MAX, optional: true, default: PAGE_MAX });
+  const file = await ctx.db.from("files").select("id").eq("analysis_id", ctx.analysisId).eq("path", path).maybeSingle();
+  if (file.error) throw new ToolUnavailableError("the file lookup failed: " + file.error.message);
+  if (!file.data) throw new NotFoundError("the file " + path + " is not part of this analysis");
+  const { data, error } = await ctx.db
+    .from("symbols")
+    .select(SYMBOL_SELECT)
+    .eq("analysis_id", ctx.analysisId)
+    .eq("file_id", file.data.id)
+    .limit(limit);
+  if (error) throw new ToolUnavailableError("the symbol list failed: " + error.message);
+  const items = (data ?? []).map(toSymbolHit).sort((a, b) => (a.startLine ?? 0) - (b.startLine ?? 0));
+  return success("list_symbols", { items }, { truncated: items.length === limit });
+}
 
 export async function searchSymbols(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: SymbolHit[] }>> {
   allowFields(args, ["query", "limit", "cursor", "timeoutMs"]);

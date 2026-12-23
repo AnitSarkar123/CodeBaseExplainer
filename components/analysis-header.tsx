@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RerunButton } from "./progress/rerun-button";
 
@@ -14,6 +15,11 @@ export function AnalysisHeader({ analysisId, repository, commitSha }: { analysis
         <span className="text-fg-muted">{repository.owner}/</span>
         {repository.name}
       </h1>
+      <nav aria-label="Workspace views" className="flex gap-1">
+        <Link href={`/analyses/${analysisId}`} className="rounded border border-line px-2 py-0.5 hover:bg-raised">Map</Link>
+        <Link href={`/analyses/${analysisId}/chat`} className="rounded border border-line px-2 py-0.5 hover:bg-raised">Chat</Link>
+        <Link href={`/analyses/${analysisId}/source`} className="rounded border border-line px-2 py-0.5 hover:bg-raised">Source</Link>
+      </nav>
       <span className="font-mono text-fg-muted" title={commitSha}>
         {commitSha.slice(0, 7)}
       </span>

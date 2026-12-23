@@ -49,7 +49,9 @@ create table public.chat_messages (
 create index chat_messages_session_idx on public.chat_messages (organization_id, session_id, created_at);
 
 revoke all on public.chat_messages from anon, authenticated;
-grant select, insert on public.chat_messages to authenticated;
+-- delete backs regenerate: the last user/assistant pair is removed and the
+-- turn is run again. Scoped by RLS like every other read.
+grant select, insert, delete on public.chat_messages to authenticated;
 grant all on public.chat_messages to service_role;
 
 create policy "members read their organization's rows" on public.chat_messages

@@ -84,3 +84,18 @@ export async function renameSessionFromMessage(db: Db, sessionId: string, messag
   const { error } = await db.from("chat_sessions").update({ title }).eq("id", sessionId);
   if (error) throw new Error(`renaming the chat session failed: ${error.message}`);
 }
+
+// Regenerate: drop the last user/assistant exchange so the turn can run again.
+// Returns the user text that was removed, or null when nothing is removable.
+export async function dropLastExchange(db: Db, sessionId: string): Promise<string | null> {
+  const rows = await loadHistory(db, sessionId);
+  const lastAssistant = [...rows].reverse().find((row) => row.role === "assistant");
+  const lastUser = [...rows].reverse().find((row) => row.role === "user");
+  if (!lastAssistant || !lastUser) return null;
+  const { error } = await db
+    .from("chat_messages")
+    .delete()
+    .in("id", [lastAssistant.id, lastUser.id]);
+  if (error) throw new Error("dropping the last exchange failed: " + error.message);
+  return lastUser.content;
+}

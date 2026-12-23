@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import type { ExplainResult } from "@/app/(workspace)/analyses/[id]/actions";
@@ -43,6 +44,12 @@ export function ExplanationPanel(props: {
     return (
       <div className="px-3 py-3 text-[11px]">
         <ExplainButton label="Explain" onClick={() => props.onExplain(target)} />
+        <Link
+          href={`/analyses/${props.analysisId}/chat?attach=${encodeURIComponent(target.kind === "file" ? `file:${target.path}` : `module:${target.dir}`)}`}
+          className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised"
+        >
+          Ask the AI
+        </Link>
         <p className="mt-1.5 text-fg-muted">
           {target.kind === "file"
             ? "Written by a model from this file's source and every file it imports or is imported by, as parsed."

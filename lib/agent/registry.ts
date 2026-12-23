@@ -4,7 +4,7 @@ import { plainObject } from "./validate.ts";
 import type { ToolContext } from "./context.ts";
 import { getDirectoryTree, listFiles, readFile, readSourceRange } from "./tools/files.ts";
 import { getRepositoryMetadata, getGitHistory, listRoutes, findTests } from "./tools/meta.ts";
-import { findReferences, getSymbolDefinition, searchCode, searchSymbols } from "./tools/search.ts";
+import { findReferences, getSymbolDefinition, listSymbols, searchCode, searchSymbols } from "./tools/search.ts";
 import {
   getBlastRadius,
   getDependencies,
@@ -53,6 +53,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   bound("get_git_history", "Recent commits of the analyzed repository from GitHub, newest first.", getGitHistory),
   bound("search_code", "Ranked full-text search over the indexed chunks of this analysis.", searchCode),
   bound("search_symbols", "Substring search over the symbols the parser stored.", searchSymbols),
+  bound("list_symbols", "Every symbol the parser stored in one file, ordered by line.", listSymbols),
   bound("get_symbol_definition", "One symbol's definition with its hash-verified source; several candidates when ambiguous.", getSymbolDefinition),
   bound("find_references", "Stored relationships touching a qualified symbol name, both directions.", findReferences),
   bound("get_dependencies", "What a file imports, out to a bounded depth.", getDependencies),

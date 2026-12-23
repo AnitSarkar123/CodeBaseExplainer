@@ -145,7 +145,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
         const stored = content.length > TOOL_RESULT_CHAR_CAP ? content.slice(0, TOOL_RESULT_CHAR_CAP) + "…[truncated]" : content;
         toolCache.set(cacheKey, stored);
         messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: stored });
-        yield { type: "tool_result", tool: call.function.name, ok: result.ok, cached: false };
+        yield { type: "tool_result", tool: call.function.name, ok: result.ok, cached: false, detail: toolDetail(call.function.name, args) };
       }
       continue;
     }
@@ -170,7 +170,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
         } else {
           messages.push({ role: "user", content: `Cached result for ${requested.name}: ${cached}\nCall the next tool as JSON, or answer with {"answer": "..."}.` });
         }
-        yield { type: "tool_result", tool: requested.name, ok: cached !== undefined ? true : false, cached: cached !== undefined };
+        yield { type: "tool_result", tool: requested.name, ok: cached !== undefined ? true : false, cached: cached !== undefined, detail: toolDetail(requested.name, requested.arguments) };
         continue;
       }
       // No tool request and no JSON answer: try to read a plain answer.
@@ -226,6 +226,19 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
     labelled,
   };
   yield { type: "done", usage, fellBack };
+}
+
+// One line of what the call targeted, for the activity pane. Not model
+// reasoning — just the argument the agent chose.
+function toolDetail(tool: string, args: Record<string, unknown>): string | undefined {
+  const value = (key: string): string | undefined => (typeof args[key] === "string" ? (args[key] as string) : undefined);
+  const path = value("path") ?? value("pathPrefix");
+  const query = value("query") ?? value("symbol") ?? value("qualifiedName");
+  const pair = value("from") && value("to") ? `${value("from")} → ${value("to")}` : undefined;
+  if (path) return `${tool}: ${path}`;
+  if (query) return `${tool}: ${query}`;
+  if (pair) return pair;
+  return undefined;
 }
 
 function recordToolEvidence(evidence: Evidence, tool: string, data: unknown): void {

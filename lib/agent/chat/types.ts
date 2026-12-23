@@ -6,7 +6,7 @@ export type ClaimLabel = "source" | "inferred" | "hypothetical";
 
 export type AgentEvent =
   | { type: "status"; step: number; tool?: string }
-  | { type: "tool_result"; tool: string; ok: boolean; cached: boolean }
+  | { type: "tool_result"; tool: string; ok: boolean; cached: boolean; detail?: string }
   | { type: "answer"; text: string }
   | { type: "citations"; citations: Citation[]; dropped: { marker: string; reason: string }[]; labelled: boolean }
   | { type: "done"; usage: { promptTokens: number; completionTokens: number; totalTokens: number; estimated: boolean }; fellBack: boolean }
