@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { callTool } from "@/lib/ui/tool-client";
+import { useHighlightedLines } from "@/components/ui/shiki-code";
 import { TOKEN_CLASS, tokenizeLine } from "@/lib/ui/highlight";
+import { callTool } from "@/lib/ui/tool-client";
 
-// The source explorer: searchable file tree, read-only viewer with line
-// numbers and highlighting, symbol outline, definition/reference navigation,
-// dependency and caller panels. Selection here is what the chat attaches.
+// The source explorer: searchable file tree, read-only viewer with grammar
+// highlighting (Shiki, falling back to the fast tokenizer for first paint),
+// symbol outline, definition/reference navigation and dependency panels.
+// Everything comes from the same read-only tools the chat agent uses.
 
 type SymbolHit = { name: string; qualifiedName: string; kind: string; language: string; path: string; startLine: number | null; endLine: number | null; exported: boolean; hasDocComment: boolean };
 type SourceLines = { path: string; startLine: number; endLine: number; lines: { line: number; text: string }[]; truncated: boolean };
@@ -91,14 +93,20 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
   }
 
   async function showGraph(kind: "get_dependencies" | "get_dependents" | "find_callers" | "find_callees", target: string) {
-    const result = await callTool<ReachResult & { items?: CallEdge[] }>(analysisId, kind, kind.startsWith("get_") ? { path: target, depth: 2 } : { symbol: target });
+    const result = await callTool<ReachResult & { items?: CallEdge[] }>(
+      analysisId,
+      kind,
+      kind.startsWith("get_") ? { path: target, depth: 2 } : { symbol: target },
+    );
     if (!result.ok) return;
     if (kind === "get_dependencies") setDependencies(result.data);
     else if (kind === "get_dependents") setDependents(result.data);
-    else if (calls === null) setCalls({ callers: [], callees: [] });
-    if (kind === "find_callers" || kind === "find_callees") {
-      const edges = (result.data as { items?: CallEdge[] }).items ?? [];
-      setCalls((previous) => ({ callers: kind === "find_callers" ? edges : previous?.callers ?? [], callees: kind === "find_callees" ? edges : previous?.callees ?? [] }));
+    else {
+      const edges = result.data.items ?? [];
+      setCalls((previous) => ({
+        callers: kind === "find_callers" ? edges : previous?.callers ?? [],
+        callees: kind === "find_callees" ? edges : previous?.callees ?? [],
+      }));
     }
   }
 
@@ -149,44 +157,16 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
                 <button type="button" onClick={() => askAbout(`file:${source.path}`)} className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised">
                   Ask AI
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void showGraph("get_dependencies", source.path)}
-                  className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised"
-                >
+                <button type="button" onClick={() => void showGraph("get_dependencies", source.path)} className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised">
                   Deps
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void showGraph("get_dependents", source.path)}
-                  className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised"
-                >
+                <button type="button" onClick={() => void showGraph("get_dependents", source.path)} className="rounded border border-line px-2 py-0.5 text-xs hover:bg-raised">
                   Used by
                 </button>
               </div>
             </header>
             <div className="flex min-h-0 flex-1">
-              <ol className="min-w-0 flex-1 overflow-auto font-mono text-xs leading-[1.55]">
-                {source.lines.map((line) => {
-                  const inRange = highlight !== null && line.line >= highlight.start && line.line <= highlight.end;
-                  return (
-                    <li
-                      key={line.line}
-                      className={`flex ${inRange ? "bg-accent/15" : ""}`}
-                      id={`L${line.line}`}
-                    >
-                      <span className="w-12 shrink-0 select-none border-r border-line pr-2 text-right text-fg-muted">{line.line}</span>
-                      <code className="whitespace-pre pl-2">
-                        {tokenizeLine(line.text).map((token, index) => (
-                          <span key={index} className={TOKEN_CLASS[token.kind]}>
-                            {token.text}
-                          </span>
-                        ))}
-                      </code>
-                    </li>
-                  );
-                })}
-              </ol>
+              <CodeBody source={source} highlight={highlight} />
 
               {/* Outline + graph rail */}
               <aside className="w-72 shrink-0 overflow-y-auto border-l border-line p-2 text-xs" aria-label="Outline and navigation">
@@ -237,9 +217,7 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
                 {(dependencies || dependents || calls) && (
                   <>
                     <h2 className="mt-3 mb-1 font-semibold">Graph</h2>
-                    {dependencies && (
-                      <GraphList title="Imports (dependencies)" result={dependencies} onOpen={(target) => void open(target)} />
-                    )}
+                    {dependencies && <GraphList title="Imports (dependencies)" result={dependencies} onOpen={(target) => void open(target)} />}
                     {dependents && <GraphList title="Imported by (dependents)" result={dependents} onOpen={(target) => void open(target)} />}
                     {calls && (
                       <>
@@ -270,6 +248,50 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
         )}
       </section>
     </div>
+  );
+}
+
+function CodeBody({ source, highlight }: { source: SourceLines; highlight: { start: number; end: number } | null }) {
+  const code = source.lines.map((line) => line.text).join("\n");
+  const { lines } = useHighlightedLines(code, source.path);
+  const offset = source.startLine - 1;
+  return (
+    <ol className="min-w-0 flex-1 overflow-auto font-mono text-xs leading-[1.55]">
+      {source.lines.map((line) => {
+        const inRange = highlight !== null && line.line >= highlight.start && line.line <= highlight.end;
+        return (
+          <li key={line.line} className={`flex ${inRange ? "bg-accent/15" : ""}`} id={`L${line.line}`}>
+            <span className="w-12 shrink-0 select-none border-r border-line pr-2 text-right text-fg-muted">{line.line}</span>
+            <code className="whitespace-pre pl-2">
+              <LineCode text={line.text} tokens={lines ? lines[line.line - 1 - offset] : undefined} />
+            </code>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function LineCode({ text, tokens }: { text: string; tokens: { text: string; style: React.CSSProperties & Record<string, string | undefined>; kind?: string }[] | undefined }) {
+  if (tokens === undefined) {
+    return (
+      <>
+        {tokenizeLine(text).map((token, index) => (
+          <span key={index} className={TOKEN_CLASS[token.kind]}>
+            {token.text}
+          </span>
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      {tokens.map((token, index) => (
+        <span key={index} style={token.style} data-dark={token.style["--shiki-dark"] !== undefined ? "" : undefined}>
+          {token.text}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -307,7 +329,8 @@ function EdgeList({ title, edges, onOpen }: { title: string; edges: CallEdge[]; 
               className="block w-full truncate rounded px-1 py-0.5 text-left font-mono hover:bg-raised"
               title={edge.status}
             >
-              {edge.from.split(".").slice(-2).join(".")} → {edge.path}{edge.line !== null ? `:${edge.line}` : ""}
+              {edge.from.split(".").slice(-2).join(".")} → {edge.path}
+              {edge.line !== null ? `:${edge.line}` : ""}
             </button>
           </li>
         ))}

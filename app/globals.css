@@ -76,3 +76,8 @@ body {
   stroke: var(--edge);
   fill: none;
 }
+
+/* Shiki dual-theme: spans carry both colours inline; dark mode flips them. */
+[data-theme="dark"] [data-dark] {
+  color: var(--shiki-dark);
+}

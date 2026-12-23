@@ -1,26 +1,13 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 // Streaming-safe markdown: fenced code blocks, headings, lists, blockquotes,
 // inline code, bold, italics and citations. Re-parses the accumulated text on
 // every frame, which is fine at answer scale and keeps the streaming render
 // stateless — no parser state to corrupt mid-word.
 
-import { TOKEN_CLASS, tokenizeLine } from "@/lib/ui/highlight";
-
-function highlightCode(code: string): ReactNode {
-  return code.split("\n").map((line, index) => (
-    <Fragment key={index}>
-      {tokenizeLine(line).map((token, tokenIndex) => (
-        <span key={tokenIndex} className={TOKEN_CLASS[token.kind]}>
-          {token.text}
-        </span>
-      ))}
-      {"\n"}
-    </Fragment>
-  ));
-}
+import { HighlightedCode } from "@/components/ui/shiki-code";
 
 // `[path:start-end]` citation markers become buttons; everything else is text.
 function renderInline(text: string, onCitation?: (path: string, start: number, end: number) => void): ReactNode[] {
@@ -78,7 +65,7 @@ export function Markdown({ text, onCitation }: { text: string; onCitation?: (pat
       index++; // closing fence, or end of text mid-stream
       blocks.push(
         <pre key={key++} className="my-2 overflow-x-auto rounded border border-line bg-surface p-3 font-mono text-xs leading-relaxed" data-language={language}>
-          {highlightCode(code.join("\n"))}
+          <HighlightedCode code={code.join("\n")} language={language || "text"} />
         </pre>,
       );
       continue;
