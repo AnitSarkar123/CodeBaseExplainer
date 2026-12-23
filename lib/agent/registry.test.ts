@@ -27,9 +27,10 @@ describe("tool registry", () => {
         "search_wiki", "trace_possible_call_path",
       ],
     );
-    // wiki and visual lesson tools are absent on purpose: no storage exists
-    // for them yet, and a stub that always errors is not a tool.
-    assert.equal(TOOLS.some((tool) => tool.name.includes("wiki")), false);
+    // search_wiki exists because the wiki storage does (phase 16);
+    // the visual-lesson tool stays absent while Visual Learn has no storage,
+    // and a stub that always errors is not a tool.
+    assert.equal(TOOLS.some((tool) => tool.name === "search_wiki"), true);
     assert.equal(TOOLS.some((tool) => tool.name.includes("lesson")), false);
   });
 
