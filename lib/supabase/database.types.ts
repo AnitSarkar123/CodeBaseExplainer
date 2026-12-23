@@ -817,6 +817,47 @@ export type Database = {
           },
         ]
       }
+      wiki_documents: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          body: string
+          model: string
+          citations: Json
+          dropped_citations: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          body: string
+          model: string
+          citations?: Json
+          dropped_citations?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          body?: string
+          model?: string
+          citations?: Json
+          dropped_citations?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wiki_documents_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      },
       chat_sessions: {
         Row: {
           id: string
