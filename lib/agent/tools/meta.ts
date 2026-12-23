@@ -1,5 +1,5 @@
 import type { Args } from "../validate.ts";
-import { allowFields, intArg, repoPathArg } from "../validate.ts";
+import { allowFields, intArg, repoPathArg, stringArg } from "../validate.ts";
 import { NotFoundError, PAGE_DEFAULT, PAGE_MAX, ToolUnavailableError } from "../result.ts";
 import { success, type ToolSuccess } from "../result.ts";
 import { ToolContext } from "../context.ts";
@@ -109,4 +109,31 @@ export async function findTests(ctx: ToolContext, args: Args): Promise<ToolSucce
   const items = (data ?? []).sort((a, b) => a.path.localeCompare(b.path));
   const more = ids.length === limit;
   return success("find_tests", { items }, { truncated: more, nextCursor: more ? cursor + limit : null });
+}
+
+// search_wiki: full-text over the generated wiki document. The document is
+// one row, so the search walks its paragraphs and returns the ones that match,
+// with the file citations each paragraph carries.
+export async function searchWiki(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: { excerpt: string; citations: string[] }[] }>> {
+  allowFields(args, ["query", "limit", "timeoutMs"]);
+  const query = stringArg(args, "query", { max: 256 })!.toLowerCase();
+  const limit = intArg(args, "limit", { min: 1, max: PAGE_MAX, optional: true, default: 20 });
+  const doc = await readWikiRow(ctx);
+  if (!doc) return success("search_wiki", { items: [] });
+  const newline = String.fromCharCode(10);
+  const items: { excerpt: string; citations: string[] }[] = [];
+  const marker = new RegExp("\[\[(?:file|symbol):([^\]]+)\]\]", "g");
+  for (const paragraph of doc.body.split(newline + newline)) {
+    if (!paragraph.toLowerCase().includes(query)) continue;
+    const citations = [...paragraph.matchAll(marker)].map((match) => match[1]);
+    items.push({ excerpt: paragraph.slice(0, 600), citations: [...new Set(citations)] });
+    if (items.length >= limit) break;
+  }
+  return success("search_wiki", { items });
+}
+
+async function readWikiRow(ctx: ToolContext): Promise<{ body: string } | null> {
+  const { data, error } = await ctx.db.from("wiki_documents").select("body").eq("analysis_id", ctx.analysisId).maybeSingle();
+  if (error) throw new ToolUnavailableError("the wiki could not be read: " + error.message);
+  return data;
 }

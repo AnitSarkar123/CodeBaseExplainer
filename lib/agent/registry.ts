@@ -3,7 +3,7 @@ import { failure, runTool } from "./result.ts";
 import { plainObject } from "./validate.ts";
 import type { ToolContext } from "./context.ts";
 import { getDirectoryTree, listFiles, readFile, readSourceRange } from "./tools/files.ts";
-import { getRepositoryMetadata, getGitHistory, listRoutes, findTests } from "./tools/meta.ts";
+import { getRepositoryMetadata, getGitHistory, listRoutes, findTests, searchWiki } from "./tools/meta.ts";
 import { findReferences, getSymbolDefinition, listSymbols, searchCode, searchSymbols } from "./tools/search.ts";
 import {
   getBlastRadius,
@@ -66,6 +66,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   bound("get_repository_architecture", "File counts by category and role, plus the projects the analysis detected.", getRepositoryArchitecture),
   bound("list_routes", "HTTP routes the parser stored, with file, method and line.", listRoutes),
   bound("find_tests", "Files the parser role-tagged as tests, optionally under a path prefix.", findTests),
+  bound("search_wiki", "Full-text search over the generated wiki document, returning cited paragraphs.", searchWiki),
 ];
 
 const BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool]));

@@ -22,7 +22,7 @@ describe("tool registry", () => {
         "get_blast_radius", "get_dependencies", "get_dependents",
         "get_directory_tree", "get_git_history", "get_module_graph",
         "get_repository_architecture", "get_repository_metadata",
-        "get_symbol_definition", "list_files", "list_routes", "list_symbols",
+        "get_symbol_definition", "list_files", "list_routes", "list_symbols", "search_wiki",
         "read_file", "read_source_range", "search_code", "search_symbols", 
         "trace_possible_call_path",
       ],
