@@ -19,6 +19,7 @@ import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminSupabase } from "../lib/supabase/admin.ts";
 import {
+  AbandonedError,
   claimJob,
   heartbeatJob,
   checkpointJob,
@@ -33,6 +34,9 @@ import { SCHEMA_VERSION } from "../lib/parser/types.ts";
 import { indexAnalysis } from "../lib/retrieval/index.ts";
 import { storeResult, storedCoverage } from "../lib/pipeline/store.ts";
 import { downloadArchive, parseRepositoryUrl } from "../lib/pipeline/github.ts";
+import { AlreadyRunningError, claimAnalysis } from "../lib/pipeline/run.ts";
+import { runWikiSectionJob } from "../lib/wiki/job.ts";
+import { maybeAutoEnqueueWiki } from "../lib/wiki/queue.ts";
 import type { Database, Json } from "../lib/supabase/database.types.ts";
 
 type Db = SupabaseClient<Database>;
@@ -41,11 +45,6 @@ const LEASE_SECONDS = 300;
 const HEARTBEAT_MS = 60_000;
 const IDLE_POLL_MS = 5_000;
 const ERROR_BACKOFF_MS = 10_000;
-
-/** Thrown when the job was cancelled or its lease was taken; never retried. */
-class AbandonedError extends Error {
-  override name = "AbandonedError";
-}
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
@@ -146,6 +145,8 @@ async function dispatch(db: Db, job: ClaimedJob, signal: AbortSignal): Promise<J
   switch (job.jobType) {
     case "parse":
       return runParseJob(db, job, signal);
+    case "generate_wiki":
+      return runWikiSectionJob(db, job, signal);
     default:
       // Claiming a type this process cannot run would burn an attempt and
       // eventually dead-letter a job that was never broken.
@@ -169,6 +170,18 @@ function readParsePayload(payload: Json): ParsePayload {
 async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promise<Json> {
   const { analysisId, repoUrl, commitSha } = readParsePayload(job.payload);
   const repository = parseRepositoryUrl(repoUrl);
+
+  // The row must be claimed running before any stage write — the schema
+  // requires a staged row to not be queued — and only one run may own it.
+  // claimAnalysis is the request path's own claim: it clears the last run's
+  // outcome in the same write and takes over a stale row, so the worker and
+  // the request path cannot disagree about who owns the analysis.
+  try {
+    await claimAnalysis(db, analysisId);
+  } catch (error) {
+    if (error instanceof AlreadyRunningError) throw new AbandonedError("another run owns this analysis");
+    throw error;
+  }
 
   const checkpoint = async (stage: string, message: string): Promise<void> => {
     await assertAlive(db, job.msgId, signal);
@@ -200,6 +213,13 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
         finished_at: new Date().toISOString(),
         coverage: storedCoverage(result.coverage),
         detected_projects: result.projects,
+        python_symbols: result.symbols as Json,
+        python_projects: result.pythonProjects as Json,
+        analysis_detail: {
+          directories: result.analysis.directories,
+          packages: result.analysis.packages,
+          unresolvedReferences: result.analysis.unresolvedReferences,
+        } as Json,
         schema_version: SCHEMA_VERSION,
         ingestion_state: diff,
         stage_message: `Mapped ${result.files.length.toLocaleString("en-US")} files and ${result.edges.length.toLocaleString("en-US")} edges`,
@@ -207,6 +227,10 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
       .eq("id", analysisId)
       .eq("organization_id", job.organizationId);
     if (finished.error) throw new Error(`Recording completion failed: ${finished.error.message}`);
+
+    // Proactive trigger: a complete run documents itself when the flag says
+    // so. Default off on the free tier; a failure here never fails the parse.
+    await maybeAutoEnqueueWiki(db, analysisId);
 
     return {
       files: result.files.length,

@@ -70,6 +70,36 @@ export type WikiInput = {
   };
 };
 
+// Sectioned wiki generation (phase 17). One bundle per section; the section's
+// content hash is taken over exactly this, so unchanged evidence reuses the
+// stored section instead of paying for a model call.
+export type SectionBundle = {
+  repository: { owner: string; name: string };
+  commitSha: string;
+  template: TemplateIdTag;
+  mode: string;
+  dir: string | null;
+  /** The subsystem's own files, with the symbols stored in them. */
+  files: Array<{ path: string; fanIn: number; fanOut: number; symbols: Array<{ name: string; kind: string; signature: string }> }>;
+  /** Imports inside the subsystem, and the imports crossing its boundary. */
+  internalEdges: Array<{ source: string; target: string }>;
+  incoming: Array<{ source: string; target: string }>;
+  outgoing: Array<{ source: string; target: string }>;
+  routes: Array<{ file: string; method: string; pattern: string }>;
+  calls: Array<{ caller: string; callee: string }>;
+  /** Synthesis sections only: the stored summaries this section consumes. */
+  summaries: Array<{ sectionPath: string; title: string; files: string[]; body: string }>;
+  /** Synthesis sections only: repository-wide facts, same shapes as WikiInput. */
+  insights: WikiInput["insights"];
+  /** Row counts the parser stored, so a synthesis section can state scale. */
+  counts: { files: number; edges: number; routes: number; symbols: number; calls: number };
+  projects: string[];
+};
+
+// Only the template ids that reach a prompt; keeps prompts.ts free of the
+// selection module's internals.
+export type TemplateIdTag = string;
+
 // Lesson generation input
 export type LessonInput = {
   topic: string;
@@ -316,3 +346,90 @@ function neighbourLines(list: NeighbourFacts[]): string[] {
     return `- ${n.path} (${marks.join("; ")})`;
   });
 }
+
+// Sectioned wiki generation. One call per section; the section's evidence is
+// the bundle, and nothing outside it may be claimed.
+
+export const WIKI_SECTION_SYSTEM = `You write one section of a developer documentation wiki for a software repository.
+
+You are given one evidence bundle: the stored, parser-verified facts about the part of the repository this section documents. Write the section from that evidence alone.
+
+Rules:
+- Every factual sentence must end with exactly one label: [source] if the evidence you were given states it, [inferred] if you read it from several evidence entries without being told outright, [hypothetical] if you are generalising beyond the evidence. Say "not in the parsed structure" when the evidence is missing; absence is an answer, never a gap to fill.
+- Cite what a claim rests on with [[file:path]] or [[symbol:name]] markers, exactly as the paths and names appear in the bundle. A citation must resolve to something in the bundle.
+- Never mention a file, symbol, route or connection that is not in the bundle. An edge exists only if the bundle lists it.
+- Output markdown. You may use headings (##, ###), inline code in backticks, bullet lists with lines starting "- ", bold with **double asterisks**, and tables. No links, no code blocks except for mermaid diagrams when the section asks for one.
+- Do not repeat whole sibling sections; refer to them by title instead.
+- Two to six short paragraphs plus lists where they help. Dense and factual; no praise, no grading, no suggestions.
+
+Answer with the section body only, no preamble.`;
+
+const TEMPLATE_FOCUS: Record<string, string> = {
+  overview: "What this repository is for, read off its entry points and structure. Name the primary language constructs the structure shows.",
+  stack: "The detected projects and what the file categories say the stack is made of. Only name things the evidence names.",
+  structure: "How the repository is laid out: the subsystem directories, their sizes, and which way the imports flow between them.",
+  architecture: "The subsystems and the import edges between them: who depends on whom, where the fan-in concentrates, any cycles the insights report.",
+  modules: "Each subsystem in turn: what lives in it, what it exports to the rest, what it takes in.",
+  "entry-points": "Where execution or requests enter the repository: the stored routes and the files they live in. If there are no routes, the section is not written.",
+  flows: "Walk real resolved call chains from the call graph: caller to callee, along edges the parser resolved. Name the chain members.",
+  endpoints: "The stored routes one by one: method, pattern, file. Nothing about request bodies or responses — the structure does not store them.",
+  "classes-functions": "The significant stored symbols by kind, with their files and signatures. Group by where they live.",
+  patterns: "Recurring shapes the structure actually shows: shared extensions, shared roles, heavily imported files.",
+  "data-structures": "The stored class, interface, type and enum declarations: names, files, signatures.",
+  concurrency: "Only what the stored signatures show about async or promise usage. If it is thin, say so and keep it short.",
+  background: "Only what symbols named for workers, queues, jobs, schedulers or cron suggest, cited to their files. If there is none, the section is not written.",
+  "error-handling": "Only what the stored symbols suggest about error handling, cited to their files. If the evidence is thin, say so.",
+  extension: "The files that at least three distinct other files depend on, and what would have to change to change their behaviour.",
+  contributing:
+    "A practical onboarding guide for a first-time contributor, not a CONTRIBUTING.md shell. Open with where to start reading (entry files, heavily imported files, the main subsystems). Then give several distinct contribution paths — e.g. fixing a bug in a named subsystem, adding a feature at an extension point, adding tests around the most-imported code, improving a subsystem's documentation — each naming the files and symbols to open first and how to check the change using what the structure shows. State plainly when setup commands or test tooling are not in the parsed structure instead of inventing them.",
+  deployment: "Only what stored configuration and workflow files show. If there are none, the section is not written.",
+};
+
+export const WIKI_LESSON_READY = `Additionally, end the section with a short "Teaching hooks" bullet list: up to four things a learner should trace in the source to understand this part, each citing a file or symbol.`;
+
+export function wikiSectionMessage(bundle: SectionBundle): string {
+  const parts: string[] = [
+    `Repository: ${bundle.repository.owner}/${bundle.repository.name} at ${bundle.commitSha}`,
+    `Section template: ${bundle.template}`,
+    "",
+  ];
+  if (bundle.dir !== null) parts.push(`This section documents the subsystem directory: ${bundle.dir === "." ? "(repository root)" : bundle.dir}/`);
+  parts.push(`Focus: ${TEMPLATE_FOCUS[bundle.template] ?? "Document what the evidence shows."}`);
+  if (bundle.mode === "exhaustive") parts.push(WIKI_LESSON_READY);
+  parts.push("", "Evidence bundle:");
+  parts.push(JSON.stringify(bundle, null, 1));
+  return parts.join("\n");
+}
+
+export const WIKI_CORRECTION_SUFFIX = `A verifier checked the previous draft of this section against the same evidence and rejected the claims listed below. Rewrite the section so every rejected claim is either corrected against the evidence or removed. Keep the same rules and labels.
+
+Rejected claims:
+`;
+
+export const WIKI_SECTION_VERIFY_SYSTEM = `You verify one section of generated documentation against the evidence bundle it was written from.
+
+The section's factual sentences end with [source], [inferred] or [hypothetical]. Only [source] claims are checked: a [source] claim must be stated by the evidence bundle, and any [[file:path]] or [[symbol:name]] citation it makes must exist in the bundle. [inferred] and [hypothetical] claims are never verified and never listed.
+
+For every [source] claim that the evidence does not state, or whose citation does not resolve, report it. Be strict: plausible is not stated. If every [source] claim is supported, the list is empty.
+
+Respond only with the JSON the schema asks for.`;
+
+export function wikiSectionVerifyMessage(bundle: SectionBundle, body: string, claimLimit: number | null): string {
+  const parts = [
+    "Evidence bundle:",
+    JSON.stringify(bundle, null, 1),
+    "",
+    "Section to verify:",
+    "<<<",
+    body,
+    ">>>",
+  ];
+  if (claimLimit !== null) {
+    parts.push("", `Spot check only: verify the first ${claimLimit} [source] claims of the section and ignore the rest.`);
+  }
+  return parts.join("\n");
+}
+
+export type WikiClaimVerdicts = {
+  failed: Array<{ claim: string; reason: string }>;
+};

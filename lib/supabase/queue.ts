@@ -77,6 +77,14 @@ function fail(operation: string, message: string): never {
 }
 
 /**
+ * Thrown when the job was cancelled or its lease was taken; never retried.
+ * Shared by every runner so a runner's abandonment is recognizable by type.
+ */
+export class AbandonedError extends Error {
+  override name = "AbandonedError";
+}
+
+/**
  * Enqueue a job. The idempotency key is the caller's, not a hash of the
  * payload: two different payloads may legitimately share a key (a re-run of
  * the same analysis), and two identical payloads may need to run twice.

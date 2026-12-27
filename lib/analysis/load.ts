@@ -16,51 +16,69 @@ const PAGE = 1000;
 // add up, fail by field instead of drawing. Reads with the caller's client,
 // so the policies decide whether any of it comes back.
 //
+// The Python detail columns hold the parser's own arrays, serialized at
+// completion. A missing column (a row from before the migration) reads as
+// absent, which the schema-version gate upstream turns into "outdated".
+function arrayOrEmpty(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [];
+}
+
 // A file's role in the parse result is convention's alone. Roles the model
 // gave come back separately, so nothing downstream can mistake a label for a
 // fact the parser established.
 export async function loadStoredAnalysis(
   db: Db,
-  analysis: { id: string; label: string; coverage: unknown; projects: unknown },
+  analysis: {
+    id: string;
+    label: string;
+    coverage: unknown;
+    projects: unknown;
+    /** The parser's Python-level detail, stored at completion; validated below. */
+    pythonSymbols: unknown;
+    pythonProjects: unknown;
+    /** The unified analysis' non-row arrays, stored at completion. */
+    analysisDetail: unknown;
+  },
 ): Promise<{ result: ParseResult; modelRoles: Record<string, ModelRole> }> {
-  const files = await readAll((from, to) =>
-    db
-      .from("files")
-      .select("id, path, module, lines, bytes, hash, fan_in, fan_out, reached_by, exports, skip_reason, skip_detail, file_roles(role, source)")
-      .eq("analysis_id", analysis.id)
-      .order("id")
-      .range(from, to),
-  );
-  const edges = await readAll((from, to) =>
-    db
-      .from("edges")
-      .select("source_file_id, target_file_id, kind, type_only, specifier, line")
-      .eq("analysis_id", analysis.id)
-      .order("id")
-      .range(from, to),
-  );
-
-  const routes = await readAll((from, to) =>
-    db.from("routes").select("file_id, method, path, line").eq("analysis_id", analysis.id).order("id").range(from, to),
-  );
-
-  const symbols = await readAll((from, to) =>
-    db
-      .from("symbols")
-      .select("file_id, kind, language, qualified_name, name, source_range, exported, evidence, signature, doc_comment, metadata")
-      .eq("analysis_id", analysis.id)
-      .order("id")
-      .range(from, to),
-  );
-
-  const relationships = await readAll((from, to) =>
-    db
-      .from("relationships")
-      .select("file_id, kind, language, from_kind, from_qualified_name, to_kind, to_qualified_name, source_range, resolution_status, evidence, metadata")
-      .eq("analysis_id", analysis.id)
-      .order("id")
-      .range(from, to),
-  );
+  // All five tables are independent reads; running them together turns a
+  // five-pass wait into one. Each readAll pages its own table in parallel.
+  const [files, edges, routes, symbols, relationships] = await Promise.all([
+    readAll((from, to) =>
+      db
+        .from("files")
+        .select("id, path, module, lines, bytes, hash, fan_in, fan_out, reached_by, exports, skip_reason, skip_detail, file_roles(role, source)", { count: "exact" })
+        .eq("analysis_id", analysis.id)
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      db
+        .from("edges")
+        .select("source_file_id, target_file_id, kind, type_only, specifier, line", { count: "exact" })
+        .eq("analysis_id", analysis.id)
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      db.from("routes").select("file_id, method, path, line", { count: "exact" }).eq("analysis_id", analysis.id).order("id").range(from, to),
+    ),
+    readAll((from, to) =>
+      db
+        .from("symbols")
+        .select("file_id, kind, language, qualified_name, name, source_range, exported, evidence, signature, doc_comment, metadata", { count: "exact" })
+        .eq("analysis_id", analysis.id)
+        .order("id")
+        .range(from, to),
+    ),
+    readAll((from, to) =>
+      db
+        .from("relationships")
+        .select("file_id, kind, language, from_kind, from_qualified_name, to_kind, to_qualified_name, source_range, resolution_status, evidence, metadata", { count: "exact" })
+        .eq("analysis_id", analysis.id)
+        .order("id")
+        .range(from, to),
+    ),
+  ]);
 
   const pathOf = new Map(files.map((f) => [f.id, f.path]));
   const parsed = files.filter((f) => f.skip_reason === null);
@@ -117,7 +135,18 @@ export async function loadStoredAnalysis(
     },
     // Config problems aren't stored; nothing on the map reads them.
     configs: [],
+    // The parser's Python-level detail, stored at completion and handed back
+    // through the contract's own validators — corruption fails by field.
+    symbols: arrayOrEmpty(analysis.pythonSymbols),
+    pythonProjects: arrayOrEmpty(analysis.pythonProjects),
     analysis: {
+      ...(typeof analysis.analysisDetail === "object" && analysis.analysisDetail !== null
+        ? {
+            directories: arrayOrEmpty(Reflect.get(analysis.analysisDetail, "directories")),
+            packages: arrayOrEmpty(Reflect.get(analysis.analysisDetail, "packages")),
+            unresolvedReferences: arrayOrEmpty(Reflect.get(analysis.analysisDetail, "unresolvedReferences")),
+          }
+        : {}),
       symbols: symbols.map((s) => {
         const file = pathOf.get(s.file_id) ?? "";
         const sr = s.source_range as { start: number; end: number } | null;
@@ -159,14 +188,37 @@ export async function loadStoredAnalysis(
   return { result, modelRoles };
 }
 
-export async function readAll<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw new Error(`Reading the stored analysis failed: ${error.message}`);
-    if (!data) break;
-    rows.push(...data);
-    if (data.length < PAGE) break;
+type PageResult<T> = { data: T[] | null; error: { message: string } | null; count?: number | null };
+
+// Pages in batches of 6 once the total is known. PostgREST returns at most
+// PAGE rows per request, and a large analysis has tens of thousands of
+// relationships — sequential pages took ~40s and expired the session token.
+export async function readAll<T>(page: (from: number, to: number) => PromiseLike<PageResult<T>>): Promise<T[]> {
+  const first = await page(0, PAGE - 1);
+  if (first.error) throw new Error(`Reading the stored analysis failed: ${first.error.message}`);
+  if (!first.data || first.data.length === 0) return [];
+  if (first.data.length < PAGE) return first.data;
+  const rows: T[] = [...first.data];
+  const total = typeof first.count === "number" ? first.count : null;
+  if (total === null) {
+    for (let from = PAGE; ; from += PAGE) {
+      const { data, error } = await page(from, from + PAGE - 1);
+      if (error) throw new Error(`Reading the stored analysis failed: ${error.message}`);
+      if (!data) break;
+      rows.push(...data);
+      if (data.length < PAGE) break;
+    }
+    return rows;
+  }
+  const pageCount = Math.ceil(total / PAGE);
+  const BATCH = 6;
+  for (let start = 1; start < pageCount; start += BATCH) {
+    const pages = Array.from({ length: Math.min(BATCH, pageCount - start) }, (_, i) => start + i);
+    const results = await Promise.all(pages.map((p) => Promise.resolve(page(p * PAGE, p * PAGE + PAGE - 1))));
+    for (const result of results) {
+      if (result.error) throw new Error(`Reading the stored analysis failed: ${result.error.message}`);
+      if (result.data) rows.push(...result.data);
+    }
   }
   return rows;
 }

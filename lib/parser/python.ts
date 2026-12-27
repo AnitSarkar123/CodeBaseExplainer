@@ -168,7 +168,15 @@ export async function parsePythonSelection(
   try {
     const projectSet = readPythonProjects(root, pythonCandidates, pythonParser, tomlParser);
     const parsed: ParsedPythonFile[] = [];
+    let sinceYield = 0;
     for (const candidate of pythonCandidates) {
+      // Each file's parse is fully synchronous, so a long run here starves the
+      // event loop — timers stop, heartbeats stop, leases expire. Yield to the
+      // timer queue every few dozen files so the process stays responsive.
+      if (++sinceYield >= 25) {
+        sinceYield = 0;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
       const project = projectSet.configByFile.get(candidate.path);
       if (!project) throw new Error(`Missing Python project metadata for ${candidate.path}`);
       const tree = parseTree(pythonParser, candidate.content, candidate.path);

@@ -72,8 +72,12 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [attachedSymbols, setAttachedSymbols] = useState<string[]>([]);
-  const [attachQuery, setAttachQuery] = useState("");
-  const [attachResults, setAttachResults] = useState<{ files: string[]; symbols: { name: string; qualifiedName: string }[] }>({ files: [], symbols: [] });
+  // The @-mention: set while the text before the caret ends with "@something",
+  // listing files and symbols to attach inline from the message box itself.
+  const [mention, setMention] = useState<{ query: string; start: number } | null>(null);
+  const [mentionResults, setMentionResults] = useState<{ files: string[]; symbols: { name: string; qualifiedName: string }[] }>({ files: [], symbols: [] });
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionSeq = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -225,20 +229,47 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
     await send(body.message);
   }
 
-  async function searchAttachments(query: string) {
-    setAttachQuery(query);
-    if (query.trim().length < 2) {
-      setAttachResults({ files: [], symbols: [] });
+  // @-mention search: everything after the "@" to the caret narrows the pick
+  // list. The sequence token drops stale answers that arrive after a newer key.
+  async function searchMention(query: string) {
+    mentionSeq.current = mentionSeq.current + 1;
+    const currentSeq = mentionSeq.current;
+    if (query.trim() === "") {
+      setMentionResults({ files: [], symbols: [] });
       return;
     }
     const [files, symbols] = await Promise.all([
-      callTool<{ items: { path: string }[] }>(analysisId, "list_files", { pathPrefix: query, limit: 8 }),
-      callTool<{ items: { name: string; qualifiedName: string }[] }>(analysisId, "search_symbols", { query, limit: 8 }),
+      callTool<{ items: { path: string }[] }>(analysisId, "list_files", { pathPrefix: query, limit: 6 }),
+      callTool<{ items: { name: string; qualifiedName: string }[] }>(analysisId, "search_symbols", { query, limit: 5 }),
     ]);
-    setAttachResults({
+    if (currentSeq !== mentionSeq.current) return;
+    setMentionResults({
       files: files.ok ? files.data.items.map((item) => item.path) : [],
       symbols: symbols.ok ? symbols.data.items : [],
     });
+    setMentionIndex(0);
+  }
+
+  function chooseMention(choice: { kind: "file"; value: string } | { kind: "symbol"; value: string }) {
+    if (choice.kind === "file") setAttachedFiles((previous) => [...new Set([...previous, choice.value])]);
+    else setAttachedSymbols((previous) => [...new Set([...previous, choice.value])]);
+    // Drop the "@query" token the caret was typing.
+    setDraft((previous) => previous.replace(/@[\w./-]*$/, "").replace(/\s+$/, (match, offset) => (offset === 0 ? "" : " ")));
+    setMention(null);
+    setMentionResults({ files: [], symbols: [] });
+    inputRef.current?.focus();
+  }
+
+  function updateDraft(value: string, caret: number) {
+    setDraft(value);
+    const before = value.slice(0, caret);
+    const match = /(?:^|\s)@([\w./-]*)$/.exec(before);
+    if (match) {
+      setMention({ query: match[1], start: caret - match[1].length - 1 });
+      void searchMention(match[1]);
+    } else {
+      setMention(null);
+    }
   }
 
   const openCitation = useCallback(
@@ -256,29 +287,26 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-1">
-      {/* Sessions */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-line" aria-label="Conversations">
-        <button type="button" onClick={() => void newSession()} className="border-b border-line px-3 py-2 text-left text-xs hover:bg-raised">
-          + New conversation
-        </button>
-        <ul className="min-h-0 flex-1 overflow-y-auto text-xs">
-          {sessions.map((session) => (
-            <li key={session.id}>
-              <button
-                type="button"
-                onClick={() => setSessionId(session.id)}
-                aria-current={session.id === sessionId}
-                className={`block w-full truncate px-3 py-2 text-left hover:bg-raised ${session.id === sessionId ? "bg-raised text-accent" : ""}`}
-              >
-                {session.title}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </aside>
-
       {/* Conversation */}
       <section className="flex min-w-0 flex-1 flex-col" aria-label="Chat" aria-live="polite">
+        <div className="flex items-center gap-1 border-b border-line px-2 py-1">
+            <select
+              value={sessionId ?? ""}
+              onChange={(event) => setSessionId(event.target.value || null)}
+              aria-label="Conversation"
+              className="min-w-0 flex-1 truncate rounded border border-line bg-surface px-1 py-0.5 text-xs outline-none focus:border-accent"
+            >
+              {sessions.length === 0 && <option value="">New conversation</option>}
+              {sessions.map((session) => (
+                <option key={session.id} value={session.id}>
+                  {session.title}
+                </option>
+              ))}
+            </select>
+            <button type="button" onClick={() => void newSession()} aria-label="New conversation" className="rounded border border-line px-1.5 py-0.5 text-xs hover:bg-raised">
+              +
+            </button>
+          </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {messages.length === 0 && !streaming && (
             <div className="mx-auto max-w-xl pt-8">
@@ -327,7 +355,17 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
                 </div>
               )}
               <Markdown text={streamText} onCitation={openCitation} />
-              {streaming && streamText === "" && <p className="text-xs text-fg-muted">investigating…</p>}
+              {streaming && streamText !== "" && <span className="chat-caret" aria-hidden="true" />}
+              {streaming && streamText === "" && (
+                <p className="text-xs text-fg-muted">
+                  investigating
+                  <span className="ml-0.5 inline-flex gap-[3px]" aria-hidden="true">
+                    {[0, 1, 2].map((index) => (
+                      <span key={index} className="h-1 w-1 animate-pulse rounded-full bg-fg-muted" style={{ animationDelay: `${index * 150}ms` }} />
+                    ))}
+                  </span>
+                </p>
+              )}
               {liveCitations.length > 0 && <CitationChips citations={liveCitations} onOpen={openCitation} />}
             </article>
           )}
@@ -359,45 +397,72 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
             </div>
           )}
           <div className="relative">
-            <input
-              value={attachQuery}
-              onChange={(event) => void searchAttachments(event.target.value)}
-              placeholder="Attach a file or symbol (type to search)"
-              aria-label="Attach a file or symbol"
-              className="mb-1 w-full rounded border border-line bg-surface px-2 py-1 font-mono text-xs outline-none focus:border-accent"
-            />
-            {attachResults.files.length > 0 || attachResults.symbols.length > 0 ? (
-              <ul className="absolute z-10 max-h-48 w-full overflow-y-auto rounded border border-line bg-raised p-1 text-xs shadow">
-                {attachResults.files.map((file) => (
+            {mention !== null && (mentionResults.files.length > 0 || mentionResults.symbols.length > 0) && (
+              <ul className="absolute bottom-full left-0 z-20 mb-1 max-h-48 w-full overflow-y-auto rounded border border-line bg-raised p-1 text-xs shadow-lg" role="listbox" aria-label="Attach context">
+                {mentionResults.files.map((file, index) => (
                   <li key={file}>
-                    <button type="button" onClick={() => { setAttachedFiles((previous) => [...new Set([...previous, file])]); setAttachQuery(""); setAttachResults({ files: [], symbols: [] }); }} className="block w-full truncate px-1 py-0.5 text-left font-mono hover:bg-surface">
+                    <button
+                      type="button"
+                      onClick={() => chooseMention({ kind: "file", value: file })}
+                      className={`block w-full truncate px-1 py-0.5 text-left font-mono hover:bg-surface ${mentionIndex === index ? "bg-surface" : ""}`}
+                    >
                       {file}
                     </button>
                   </li>
                 ))}
-                {attachResults.symbols.map((symbol) => (
-                  <li key={symbol.qualifiedName}>
-                    <button type="button" onClick={() => { setAttachedSymbols((previous) => [...new Set([...previous, symbol.qualifiedName])]); setAttachQuery(""); setAttachResults({ files: [], symbols: [] }); }} className="block w-full truncate px-1 py-0.5 text-left font-mono hover:bg-surface">
-                      {symbol.name} <span className="text-fg-muted">{symbol.qualifiedName}</span>
-                    </button>
-                  </li>
-                ))}
+                {mentionResults.symbols.map((symbol, offset) => {
+                  const index = mentionResults.files.length + offset;
+                  return (
+                    <li key={symbol.qualifiedName}>
+                      <button
+                        type="button"
+                        onClick={() => chooseMention({ kind: "symbol", value: symbol.qualifiedName })}
+                        className={`block w-full truncate px-1 py-0.5 text-left font-mono hover:bg-surface ${mentionIndex === index ? "bg-surface" : ""}`}
+                      >
+                        {symbol.name} <span className="text-fg-muted">{symbol.qualifiedName}</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
-            ) : null}
-          </div>
-          <div className="flex items-end gap-2">
+            )}
+            <div className="flex items-end gap-2">
             <textarea
               ref={inputRef}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => updateDraft(event.target.value, event.target.selectionStart ?? event.target.value.length)}
               onKeyDown={(event) => {
+                if (mention !== null && (mentionResults.files.length > 0 || mentionResults.symbols.length > 0)) {
+                  const total = mentionResults.files.length + mentionResults.symbols.length;
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setMentionIndex((mentionIndex + 1) % total);
+                    return;
+                  }
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setMentionIndex((mentionIndex - 1 + total) % total);
+                    return;
+                  }
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    setMention(null);
+                    return;
+                  }
+                  if (event.key === "Enter" || event.key === "Tab") {
+                    event.preventDefault();
+                    if (mentionIndex < mentionResults.files.length) chooseMention({ kind: "file", value: mentionResults.files[mentionIndex] });
+                    else chooseMention({ kind: "symbol", value: mentionResults.symbols[mentionIndex - mentionResults.files.length].qualifiedName });
+                    return;
+                  }
+                }
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault();
                   void send(draft);
                 }
               }}
               rows={2}
-              placeholder="Ask about this repository (Enter to send, Shift+Enter for a new line)"
+              placeholder="Ask about this repository — type @ to attach a file as context"
               aria-label="Message"
               className="min-h-0 flex-1 resize-none rounded border border-line bg-surface px-2 py-1.5 text-[0.8125rem] outline-none focus:border-accent"
             />
@@ -410,6 +475,7 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
                 Send
               </button>
             )}
+          </div>
           </div>
           {messages.length >= 2 && !streaming && (
             <button type="button" onClick={() => void regenerate()} className="mt-1 text-xs text-fg-muted hover:text-fg">

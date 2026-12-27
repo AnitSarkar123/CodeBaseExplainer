@@ -51,6 +51,9 @@ export function cacheKey(task: Task, model: string, input: unknown): string {
 type ModelRoleName = "explain" | "classify" | "agent" | "wiki" | "lesson" | "verify";
 
 function modelFor(role: ModelRoleName): string {
+  // getAiClient() is what loads and validates the config into the singleton;
+  // reading getAiConfig() first would see null on the first request.
+  getAiClient();
   const config = getAiConfig();
   if (!config) throw new Error("AI config not loaded");
   const provider = getActiveProvider(config);
@@ -75,6 +78,7 @@ function modelFor(role: ModelRoleName): string {
  * providers reject unknown parameters outright rather than ignoring them.
  */
 function tuningFor(model: string): Pick<ChatCompletionOptions, "reasoningEffort" | "verbosity"> {
+  getAiClient();
   const config = getAiConfig();
   if (!config) throw new Error("AI config not loaded");
   const capabilities = getModelConfig(config, model).capabilities;

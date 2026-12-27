@@ -21,6 +21,9 @@ import { categoryOf, categoryLabel, countByCategory } from "../../graph/categori
 // edges, bounded twice over: the table reads stop at their caps, and the walk
 // itself stops at the depth and node caps. Truncation is stated, never hidden.
 
+// File ids per .in() filter: small enough to keep the request line short.
+const ROLE_CHUNK = 100;
+
 export type LoadedGraph = {
   paths: string[];
   fileIds: string[];
@@ -273,12 +276,20 @@ export async function getRepositoryArchitecture(ctx: ToolContext, args: Args): P
   allowFields(args, ["timeoutMs"]);
   const graph = await loadGraph(ctx);
   const categories = countByCategory(graph.paths).map((entry) => ({ ...entry, label: categoryLabel(entry.category) }));
-  const roles = await ctx.db
-    .from("file_roles")
-    .select("role,file_id")
-    .in("file_id", graph.fileIds.length === 0 ? ["00000000-0000-0000-0000-000000000000"] : graph.fileIds)
-    .limit(EDGE_READ_CAP);
-  if (roles.error) throw new ToolUnavailableError(`the role list could not be read: ${roles.error.message}`);
+  // One .in() with every file id would put hundreds of UUIDs on the request
+  // line, and the gateway refuses oversize request lines. Chunk it.
+  const roleRows: { role: string; file_id: string }[] = [];
+  for (let i = 0; i < Math.max(graph.fileIds.length, 1); i += ROLE_CHUNK) {
+    const chunk = graph.fileIds.slice(i, i + ROLE_CHUNK);
+    const roles = await ctx.db
+      .from("file_roles")
+      .select("role,file_id")
+      .in("file_id", chunk.length === 0 ? ["00000000-0000-0000-0000-000000000000"] : chunk)
+      .limit(EDGE_READ_CAP);
+    if (roles.error) throw new ToolUnavailableError(`the role list could not be read: ${roles.error.message}`);
+    roleRows.push(...(roles.data ?? []));
+  }
+  const roles = { data: roleRows };
   const roleCounts = new Map<string, number>();
   for (const row of roles.data ?? []) roleCounts.set(row.role, (roleCounts.get(row.role) ?? 0) + 1);
   const { data: analysis } = await ctx.db.from("analyses").select("detected_projects").eq("id", ctx.analysisId).maybeSingle();

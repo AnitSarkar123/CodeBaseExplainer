@@ -201,7 +201,7 @@ declare
 begin
   if p_job_id = p_depends_on_job_id then
     return false;
-  end;
+  end if;
 
   select organization_id into job_org
   from public.queue_jobs_meta
@@ -213,7 +213,7 @@ begin
 
   if job_org is null or dependency_org is null or job_org <> dependency_org then
     return false;
-  end;
+  end if;
 
   insert into public.queue_job_dependencies (job_id, depends_on_job_id)
   values (p_job_id, p_depends_on_job_id)
@@ -374,7 +374,7 @@ begin
     exception when others then
       null;
     end;
-  end;
+  end if;
 
   update public.queue_jobs_meta q
   set status = 'cancelled',

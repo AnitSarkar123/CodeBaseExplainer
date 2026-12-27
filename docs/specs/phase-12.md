@@ -91,8 +91,8 @@ relevant in the sense of inventing links — ranking orders real records.
   10 / 100 / 500 file tree, print JSON metrics like
   `scripts/benchmark-ingestion.ts`.
 
-- **Docs**: `IMPLEMENTATION_PLAN.md` phase 12 entry; `docs/project-doc.md`
-  limitation note (source bodies are re-fetched, not stored).
+- **Docs**: `IMPLEMENTATION_PLAN.md` phase 12 entry (source bodies are
+  re-fetched, not stored).
 
 ## Constraints
 

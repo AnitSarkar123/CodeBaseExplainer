@@ -103,19 +103,36 @@ export async function storeResult(
   }
 
   // Symbols and relationships are matched to stored files by path, same as edges/routes/roles.
-  const symbols: Json = result.analysis.symbols.map((s) => ({
-    file: s.filePath,
-    kind: s.kind,
-    language: s.language,
-    qualified_name: s.qualifiedName,
-    name: s.name,
-    source_range: { start: s.location.line, end: s.location.endLine ?? s.location.line },
-    exported: s.exported,
-    evidence: s.evidence,
-    signature: s.signature ?? null,
-    doc_comment: s.docComment ?? null,
-    metadata: (s.metadata ?? {}) as Json,
-  }));
+  // One row per (file, qualified_name) is the schema's rule, and the parser can
+  // legitimately emit a qualified name twice in one file — an overload's
+  // declaration plus its implementation, a re-export beside its origin. First
+  // occurrence wins; the duplicates are counted, not hidden.
+  const seenSymbols = new Set<string>();
+  let duplicateSymbols = 0;
+  const symbolRows = [];
+  for (const s of result.analysis.symbols) {
+    const key = `${s.filePath}\u0000${s.qualifiedName}`;
+    if (seenSymbols.has(key)) {
+      duplicateSymbols++;
+      continue;
+    }
+    seenSymbols.add(key);
+    symbolRows.push({
+      file: s.filePath,
+      kind: s.kind,
+      language: s.language,
+      qualified_name: s.qualifiedName,
+      name: s.name,
+      source_range: { start: s.location.line, end: s.location.endLine ?? s.location.line },
+      exported: s.exported,
+      evidence: s.evidence,
+      signature: s.signature ?? null,
+      doc_comment: s.docComment ?? null,
+      metadata: (s.metadata ?? {}) as Json,
+    });
+  }
+  if (duplicateSymbols > 0) console.log(`store: merged ${duplicateSymbols} duplicate qualified name(s) into their first declaration`);
+  const symbols: Json = symbolRows;
   for (let i = 0; i < symbols.length; i += SYMBOL_CHUNK) {
     const { error } = await db.rpc("insert_symbols", { p_analysis_id: analysis.id, p_symbols: symbols.slice(i, i + SYMBOL_CHUNK) });
     if (error) throw new Error(`Storing symbols failed: ${error.message}`);

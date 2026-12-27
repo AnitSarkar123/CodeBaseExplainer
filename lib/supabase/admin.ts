@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { env } from "../env.ts";
 import type { Database } from "./database.types.ts";
+import { resilientFetch } from "./resilient-fetch.ts";
 
 // The pipeline's writer, and nothing else. A run outlives the request and the
 // 60-second session token that started it, so it writes with the secret key,
@@ -12,5 +13,6 @@ import type { Database } from "./database.types.ts";
 export function createAdminSupabase(): SupabaseClient<Database> {
   return createClient<Database>(env("NEXT_PUBLIC_SUPABASE_URL"), env("SUPABASE_SECRET_KEY"), {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: resilientFetch },
   });
 }

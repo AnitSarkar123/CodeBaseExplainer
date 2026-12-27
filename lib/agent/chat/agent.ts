@@ -21,7 +21,7 @@ import { loadHistory, type MessageRow } from "./store.ts";
 // the registry's tools; the final answer is streamed to the caller. Bounded
 // three ways: tool iterations, history tokens, and tool-result size.
 
-export const MAX_STEPS = 8;
+export const MAX_STEPS = 12;
 const TOOL_RESULT_CHAR_CAP = 6_000;
 const HISTORY_TOKEN_SHARE = 0.6;
 
@@ -36,32 +36,39 @@ export type RunAgentOptions = {
   maxSteps?: number;
 };
 
+const PARAM_DESCRIPTIONS: Record<string, { type: "string" | "integer"; description: string }> = {
+  path: { type: "string", description: "Repository-relative path" },
+  pathPrefix: { type: "string", description: "Repository-relative directory or file prefix" },
+  query: { type: "string", description: "Search term" },
+  symbol: { type: "string", description: "Qualified symbol name" },
+  qualifiedName: { type: "string", description: "Qualified symbol name" },
+  name: { type: "string", description: "Symbol name" },
+  from: { type: "string", description: "Qualified symbol name the path starts at" },
+  to: { type: "string", description: "Qualified symbol name the path should reach" },
+  startLine: { type: "integer", description: "1-based line number" },
+  endLine: { type: "integer", description: "1-based line number" },
+  maxLines: { type: "integer", description: "Maximum lines to return" },
+  depth: { type: "integer", description: "Traversal depth, 1-5" },
+  limit: { type: "integer", description: "Maximum rows, 1-200" },
+  cursor: { type: "integer", description: "Page offset" },
+  maxDepth: { type: "integer", description: "Traversal depth, 1-5" },
+  maxEntries: { type: "integer", description: "Maximum tree entries, 10-200" },
+  maxNodes: { type: "integer", description: "Maximum graph nodes" },
+};
+
 function toolDefinitions(): ToolDefinition[] {
   return TOOLS.map((tool) => ({
     type: "function" as const,
     function: {
       name: tool.name,
       description: tool.description,
+      // Each tool advertises only the arguments it accepts: a shared bag
+      // invites the model to pass fields a strict validator will reject.
       parameters: {
         type: "object",
-        properties: {
-          path: { type: "string", description: "Repository-relative path" },
-          pathPrefix: { type: "string", description: "Repository-relative directory or file prefix" },
-          query: { type: "string", description: "Search term" },
-          symbol: { type: "string", description: "Qualified symbol name" },
-          qualifiedName: { type: "string", description: "Qualified symbol name" },
-          name: { type: "string", description: "Symbol name" },
-          from: { type: "string", description: "Qualified symbol name the path starts at" },
-          to: { type: "string", description: "Qualified symbol name the path should reach" },
-          startLine: { type: "integer", description: "1-based line number" },
-          endLine: { type: "integer", description: "1-based line number" },
-          maxLines: { type: "integer", description: "Maximum lines to return" },
-          depth: { type: "integer", description: "Traversal depth, 1-5" },
-          limit: { type: "integer", description: "Maximum rows, 1-200" },
-          cursor: { type: "integer", description: "Page offset" },
-          maxDepth: { type: "integer", description: "Traversal depth, 1-5" },
-          maxNodes: { type: "integer", description: "Maximum graph nodes" },
-        },
+        properties: Object.fromEntries(
+          tool.fields.map((field) => [field, PARAM_DESCRIPTIONS[field] ?? { type: "string" as const, description: field }]),
+        ),
         required: [],
       },
     },
@@ -145,7 +152,14 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
         const stored = content.length > TOOL_RESULT_CHAR_CAP ? content.slice(0, TOOL_RESULT_CHAR_CAP) + "…[truncated]" : content;
         toolCache.set(cacheKey, stored);
         messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: stored });
-        yield { type: "tool_result", tool: call.function.name, ok: result.ok, cached: false, detail: toolDetail(call.function.name, args) };
+        yield {
+          type: "tool_result",
+          tool: call.function.name,
+          ok: result.ok,
+          cached: false,
+          detail: toolDetail(call.function.name, args),
+          ...(result.ok ? {} : { error: result.error.message }),
+        };
       }
       continue;
     }
@@ -201,7 +215,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
       yield { type: "error", message: "the request was cancelled" };
       return;
     }
-    answer = "I could not complete the investigation within the step budget. Here is what I found so far is inconclusive — try narrowing the question.";
+    answer = "I couldn't finish investigating within the step budget, so I don't have a grounded answer. Try a narrower question.";
     yield { type: "status", step: steps };
   }
 

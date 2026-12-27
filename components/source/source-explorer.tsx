@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 
 import { useHighlightedLines } from "@/components/ui/shiki-code";
 import { TOKEN_CLASS, tokenizeLine } from "@/lib/ui/highlight";
 import { callTool } from "@/lib/ui/tool-client";
+import { openChat } from "@/lib/ui/chat-url";
 
 // The source explorer: searchable file tree, read-only viewer with grammar
 // highlighting (Shiki, falling back to the fast tokenizer for first paint),
@@ -19,7 +20,6 @@ type ReachResult = { start: string; depth: number; steps: string[][]; beyond: nu
 type CallEdge = { from: string; to: string; status: string; path: string; line: number | null };
 
 export function SourceExplorer({ analysisId }: { analysisId: string }) {
-  const router = useRouter();
   const params = useSearchParams();
   const initialPath = params.get("path") ?? "";
   const startParam = Number(params.get("start") ?? "0");
@@ -111,7 +111,7 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
   }
 
   function askAbout(selection: string) {
-    router.push(`/analyses/${analysisId}/chat?attach=${encodeURIComponent(selection)}`);
+    openChat(selection);
   }
 
   return (

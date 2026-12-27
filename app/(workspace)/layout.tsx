@@ -2,7 +2,9 @@ import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { ChatDock } from "@/components/chat/chat-dock";
 import { ThemeControl } from "@/components/theme-control";
+import { WorkspaceNav } from "@/components/workspace-nav";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
 // Everything inside the app renders within this shell, always under an
@@ -25,12 +27,14 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
           afterCreateOrganizationUrl="/"
           afterLeaveOrganizationUrl="/start"
         />
+        <WorkspaceNav />
         <div className="ml-auto flex items-center gap-3">
           <ThemeControl initial={theme} />
           <UserButton />
         </div>
       </header>
       <main className="min-h-0 flex-1">{children}</main>
+      <ChatDock />
     </div>
   );
 }

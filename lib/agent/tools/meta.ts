@@ -12,7 +12,9 @@ export async function getRepositoryMetadata(ctx: ToolContext, args: Args): Promi
   allowFields(args, ["timeoutMs"]);
   const { repository, commitSha, status } = await ctx.analysis();
   const count = async (table: "files" | "edges" | "routes" | "symbols"): Promise<number> => {
-    const { error, count } = await ctx.db.from(table).select("path", { count: "exact", head: true }).eq("analysis_id", ctx.analysisId);
+    // head:true never transfers rows; the column list only has to exist on the
+    // table, and "path" exists on files but not on edges, routes or symbols.
+    const { error, count } = await ctx.db.from(table).select("*", { count: "exact", head: true }).eq("analysis_id", ctx.analysisId);
     if (error) throw new ToolUnavailableError(`counting ${table} failed: ${error.message}`);
     return count ?? 0;
   };

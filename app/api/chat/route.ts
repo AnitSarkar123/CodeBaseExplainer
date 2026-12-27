@@ -1,6 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
+import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { runAgent, MAX_STEPS } from "@/lib/agent/chat/agent";
 import { appendMessages, getSession, renameSessionFromMessage } from "@/lib/agent/chat/store";
@@ -66,7 +67,10 @@ export async function POST(request: Request): Promise<Response> {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
           }
         }
-        await appendMessages(db, session.organization_id, session.id, [
+        // The agent run can outlive the 60-second Clerk token that started the
+        // request, so the final write uses the server client (membership was
+        // already proven by the RLS session read above).
+        await appendMessages(createAdminSupabase(), session.organization_id, session.id, [
           { role: "assistant", content: answer, citations, toolName: toolsUsed.length > 0 ? toolsUsed.join(",") : undefined, toolResult: { steps: MAX_STEPS, toolsUsed } },
         ]);
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));

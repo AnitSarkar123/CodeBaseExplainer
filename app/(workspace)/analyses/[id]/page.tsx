@@ -78,7 +78,7 @@ async function loadAnalysis(id: string): Promise<Loaded | null> {
   const supabase = await createServerSupabase();
   const { data: analysis, error } = await supabase
     .from("analyses")
-    .select("id, status, stage, stage_message, error, commit_sha, schema_version, coverage, detected_projects, created_at, started_at, project:projects(repo_owner, repo_name)")
+    .select("id, status, stage, stage_message, error, commit_sha, schema_version, coverage, detected_projects, python_symbols, python_projects, analysis_detail, created_at, started_at, project:projects(repo_owner, repo_name)")
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(`Couldn't load analysis: ${error.message}`);
@@ -87,12 +87,20 @@ async function loadAnalysis(id: string): Promise<Loaded | null> {
 
   if (analysis.status === "complete" && analysis.commit_sha) {
     const header = { analysisId: analysis.id, repository, commitSha: analysis.commit_sha };
-    if (analysis.schema_version !== SCHEMA_VERSION) return { kind: "outdated", header };
+    // Null detail columns mean the row was completed before the parse result's
+    // full shape was stored; validating it would present checked-and-empty
+    // where the truth is not-stored. Same answer as an older schema: re-run.
+    if (analysis.schema_version !== SCHEMA_VERSION || analysis.analysis_detail === null || analysis.python_symbols === null) {
+      return { kind: "outdated", header };
+    }
     const stored = await loadStoredAnalysis(supabase, {
       id: analysis.id,
       label: `${repository.owner}/${repository.name}`,
       coverage: analysis.coverage,
       projects: analysis.detected_projects,
+      pythonSymbols: analysis.python_symbols,
+      pythonProjects: analysis.python_projects,
+      analysisDetail: analysis.analysis_detail,
     });
     return { kind: "map", ...stored, header };
   }

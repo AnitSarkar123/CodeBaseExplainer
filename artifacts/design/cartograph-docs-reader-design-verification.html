@@ -1,0 +1,189 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cartograph docs reader — design verification</title>
+<style>
+  :root {
+    --canvas: #fafafa; --surface: #ffffff; --raised: #f0f0f2; --line: #e3e3e7;
+    --fg: #18181b; --fg-muted: #6b6b73; --accent: #2563eb;
+    --incoming: #15803d; --outgoing: #b45309; --edge: #a1a1aa;
+  }
+  html[data-theme="dark"] {
+    --canvas: #0c0c0d; --surface: #131315; --raised: #1d1d20; --line: #2a2a2e;
+    --fg: #e6e6e9; --fg-muted: #8d8d96; --accent: #4f8bff;
+    --incoming: #4ade80; --outgoing: #fbbf24; --edge: #52525b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--canvas); color: var(--fg); font-family: ui-sans-serif, system-ui, sans-serif; font-size: 13px; }
+  .mono { font-family: ui-monospace, "Geist Mono", monospace; }
+  .bar { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .bar h1 { font-family: ui-monospace, monospace; font-size: 13px; margin: 0; font-weight: 600; }
+  .bar .muted { color: var(--fg-muted); }
+  .nav a { display: inline-block; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--fg); text-decoration: none; }
+  .nav a.on { border-color: var(--accent); color: var(--accent); }
+  .pill { padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; color: var(--fg-muted); }
+  .pill.accent { border-color: var(--accent); color: var(--accent); }
+  .layout { display: flex; height: calc(100vh - 36px); }
+  aside { width: 256px; border-right: 1px solid var(--line); display: flex; flex-direction: column; flex-shrink: 0; }
+  .search { padding: 8px; border-bottom: 1px solid var(--line); }
+  .search input { width: 100%; padding: 4px 8px; font-family: ui-monospace, monospace; font-size: 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--fg); }
+  .levels { display: flex; gap: 2px; margin-top: 6px; }
+  .levels button { padding: 2px 6px; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; }
+  .levels button.on { border-color: var(--accent); background: var(--raised); color: var(--fg); }
+  nav.sections { flex: 1; overflow-y: auto; padding: 4px 0; }
+  .chapter { padding: 8px 12px 2px; font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-muted); }
+  .item { display: flex; gap: 6px; align-items: baseline; padding: 4px 12px; cursor: pointer; }
+  .item:hover { background: var(--raised); }
+  .item.on { background: var(--raised); }
+  .item .mark { width: 8px; text-align: center; font-family: ui-monospace, monospace; font-size: 11px; flex-shrink: 0; }
+  .item .title { font-family: ui-monospace, monospace; font-size: 12px; color: var(--fg-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.on .title { color: var(--fg); }
+  .item .snippet { display: block; padding-left: 14px; font-size: 11px; color: var(--fg-muted); line-height: 1.3; }
+  .item.pend .mark { color: var(--fg-muted); }
+  .stats { border-top: 1px solid var(--line); padding: 8px 12px; }
+  .stats .row { display: flex; justify-content: space-between; font-family: ui-monospace, monospace; font-size: 11px; color: var(--fg-muted); }
+  .track { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 4px; overflow: hidden; }
+  .fill { height: 100%; background: var(--accent); width: 78%; }
+  .meta { margin-top: 4px; font-family: ui-monospace, monospace; font-size: 10px; color: var(--fg-muted); }
+  main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .stale { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--raised); font-size: 12px; }
+  .stale .flag { font-family: ui-monospace, monospace; color: var(--outgoing); }
+  .stale a { margin-left: auto; padding: 2px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); text-decoration: none; font-size: 11px; }
+  .content { flex: 1; display: flex; min-height: 0; }
+  article { flex: 1; min-width: 0; max-width: 768px; margin: 0 auto; padding: 16px; overflow-y: auto; }
+  .crumbs { display: flex; gap: 4px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--fg-muted); margin-bottom: 8px; }
+  .titleRow { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .titleRow h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .badge { font-family: ui-monospace, monospace; font-size: 11px; }
+  .ok { color: var(--incoming); } .warn { color: var(--outgoing); }
+  .actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 12px; }
+  .actions a, .actions button { padding: 2px 6px; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; background: none; color: var(--fg-muted); cursor: pointer; text-decoration: none; }
+  .actions a:hover, .actions button:hover { background: var(--raised); color: var(--fg); }
+  p { line-height: 1.6; margin: 4px 0; font-size: 13px; }
+  ul { margin: 4px 0; padding-left: 20px; }
+  li { line-height: 1.55; font-size: 13px; }
+  code { background: var(--raised); border-radius: 4px; padding: 0 4px; font-family: ui-monospace, monospace; font-size: .85em; }
+  cite { display: inline-block; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-family: ui-monospace, monospace; font-size: 11px; color: var(--accent); font-style: normal; cursor: pointer; }
+  h3 { font-size: 14px; font-weight: 600; margin: 16px 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+  th, td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+  th { font-weight: 600; }
+  .toc { width: 192px; border-left: 1px solid var(--line); padding: 12px; flex-shrink: 0; }
+  .toc .chapter { padding: 0 0 4px; }
+  .toc a { display: block; font-size: 11px; color: var(--fg-muted); text-decoration: none; line-height: 1.4; }
+  .toc a:hover { color: var(--fg); }
+  .toc a.sub { padding-left: 8px; }
+  .related { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 8px; }
+  .related .chapter { padding: 0 0 4px; }
+  .related a { color: var(--accent); text-decoration: none; font-family: ui-monospace, monospace; font-size: 12px; }
+  .related .n { margin-left: 6px; font-size: 10px; color: var(--fg-muted); }
+  .diagram { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 8px; margin: 8px 0; }
+  .themectl { margin-left: auto; }
+  .themectl button { margin-left: 4px; padding: 2px 8px; font-size: 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--fg-muted); cursor: pointer; }
+  .themectl button.on { border-color: var(--accent); color: var(--accent); }
+  svg text { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <h1><span class="muted">acme/</span>ledger</h1>
+  <nav class="nav">
+    <a href="#">Map</a><a href="#">Chat</a><a href="#">Source</a><a class="on" href="#">Wiki</a>
+  </nav>
+  <span class="muted mono">9f3ab21</span>
+  <div class="themectl">
+    <button id="btn-light" onclick="setTheme('light')">light</button>
+    <button id="btn-dark" onclick="setTheme('dark')">dark</button>
+  </div>
+</div>
+<div class="layout">
+  <aside>
+    <div class="search">
+      <input type="search" placeholder="search the docs…" value="">
+      <div class="levels">
+        <button>All</button><button>Overview</button><button class="on">Technical</button><button>Details</button>
+      </div>
+    </div>
+    <nav class="sections">
+      <div class="chapter">Guide</div>
+      <div class="item on"><span class="mark ok">✓</span><span class="title">Overview</span></div>
+      <div class="item"><span class="mark">·</span><span class="title">Stack</span></div>
+      <div class="item"><span class="mark ok">✓</span><span class="title">Architecture</span></div>
+      <div class="item"><span class="mark">·</span><span class="title">Entry points</span></div>
+      <div class="item"><span class="mark">·</span><span class="title">Key flows</span></div>
+      <div class="item"><span class="mark warn">⚠</span><span class="title">API endpoints</span></div>
+      <div class="chapter">Subsystems</div>
+      <div class="item"><span class="mark ok">✓</span><span class="title">app/api</span></div>
+      <div class="item"><span class="mark ok">✓</span><span class="title">lib/parser</span></div>
+      <div class="item"><span class="mark">·</span><span class="title">lib/wiki</span></div>
+      <div class="item pend"><span class="mark">…</span><span class="title">lib/supabase</span></div>
+      <div class="item pend"><span class="mark">…</span><span class="title">lib/agent</span></div>
+      <div class="chapter">Diagrams</div>
+      <div class="item"><span class="mark">·</span><span class="title">Architecture diagram</span></div>
+      <div class="item"><span class="mark">·</span><span class="title">Call sequence diagram</span></div>
+    </nav>
+    <div class="stats">
+      <div class="row"><span>coverage 8/10</span><span>✓4 ⚠1</span></div>
+      <div class="track"><div class="fill"></div></div>
+      <div class="meta">2 cached · 14,302 tokens · 41.2s</div>
+    </div>
+  </aside>
+  <main>
+    <div class="stale">
+      <span class="flag">⚠ stale</span>
+      <span style="color:var(--fg-muted)">A newer analysis of this repository exists (c81de44); these docs describe <span class="mono">9f3ab21</span>.</span>
+      <a href="#">Open latest</a>
+    </div>
+    <div class="content">
+      <article>
+        <div class="crumbs"><span>Wiki</span><span>/</span><span>Subsystems</span><span>/</span><span style="color:var(--fg)">lib/parser</span></div>
+        <div class="titleRow"><h2>lib/parser</h2><span class="badge ok">✓ verified</span></div>
+        <div class="actions">
+          <a href="#">Ask AI</a><a href="#">Explore Source</a><a href="#">Visualize This</a><button>Regenerate section</button>
+        </div>
+        <p>The parser turns a checked-out tree into the stored structure: it walks the selection, parses TypeScript and JavaScript with ts-morph, and hands files, edges, routes and symbols to the store <cite>lib/parser/index.ts:1-1</cite>. Nothing here knows about Next, React or the database — the adapter boundary is <code>lib/parser/adapters</code> <cite>lib/parser/adapters/express.ts:1-1</cite>.</p>
+        <h3>Stages</h3>
+        <ul>
+          <li><strong>select</strong> — walks the tree, keeps TS/JS candidates, counts what it skipped <cite>lib/parser/select.ts:12-28</cite></li>
+          <li><strong>parse</strong> — one ts-morph project per language, reads imports and routes <cite>lib/parser/parse.ts:40-96</cite></li>
+          <li><strong>classify</strong> — convention roles first, model labels second <cite>lib/parser/roles.ts:8-21</cite></li>
+        </ul>
+        <table>
+          <thead><tr><th>Stage</th><th>Reads</th><th>Produces</th></tr></thead>
+          <tbody>
+            <tr><td><code>select</code></td><td>file tree</td><td>candidate list</td></tr>
+            <tr><td><code>parse</code></td><td>file source</td><td>files, edges, routes, symbols</td></tr>
+            <tr><td><code>classify</code></td><td>excerpt + neighbours</td><td>role per file</td></tr>
+          </tbody>
+        </table>
+        <h3>What it never does</h3>
+        <p>It never executes code from the repository it analyzes, and it never guesses an edge: an unresolved import is stored as unresolved, with a reason. <code>[inferred]</code></p>
+        <div class="related">
+          <div class="chapter">Related sections</div>
+          <a href="#">app/api</a><span class="n">6 shared references</span><br>
+          <a href="#">Key flows</a><span class="n">3 shared references</span>
+        </div>
+      </article>
+      <nav class="toc">
+        <div class="chapter">On this page</div>
+        <a href="#">Stages</a>
+        <a class="sub" href="#">select</a>
+        <a class="sub" href="#">parse</a>
+        <a class="sub" href="#">classify</a>
+        <a href="#">What it never does</a>
+      </nav>
+    </div>
+  </main>
+</div>
+<script>
+  function setTheme(t) {
+    document.documentElement.dataset.theme = t;
+    document.getElementById("btn-light").classList.toggle("on", t === "light");
+    document.getElementById("btn-dark").classList.toggle("on", t === "dark");
+  }
+  setTheme("dark");
+</script>
+</body>
+</html>

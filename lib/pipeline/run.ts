@@ -4,12 +4,13 @@ import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { parseSelection, selectFiles } from "../parser/index.ts";
 import { SCHEMA_VERSION } from "../parser/types.ts";
-import type { Database, Enums } from "../supabase/database.types.ts";
+import type { Database, Enums, Json } from "../supabase/database.types.ts";
 import { downloadArchive, estimateRepository, resolveRefCommit, type Repository } from "./github.ts";
 import { STALE_AFTER_MS } from "./stages.ts";
 import { indexAnalysis } from "../retrieval/index.ts";
 import { storeResult, storedCoverage } from "./store.ts";
 import { enqueueParseJob } from "./queue.ts";
+import { maybeAutoEnqueueWiki } from "../wiki/queue.ts";
 
 type Db = SupabaseClient<Database>;
 type Stage = Enums<"analysis_stage">;
@@ -95,10 +96,21 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
       finished_at: new Date().toISOString(),
       coverage: storedCoverage(result.coverage),
       detected_projects: result.projects,
+      python_symbols: result.symbols as Json,
+      python_projects: result.pythonProjects as Json,
+      analysis_detail: {
+        directories: result.analysis.directories,
+        packages: result.analysis.packages,
+        unresolvedReferences: result.analysis.unresolvedReferences,
+      } as Json,
       schema_version: SCHEMA_VERSION,
       ingestion_state: diff,
       stage_message: `Mapped ${count(result.files.length, "file")} and ${count(result.edges.length, "edge")}`,
     });
+
+    // Proactive trigger, same as the standalone worker's completion path.
+    // A failure to enqueue never fails the analysis that just finished.
+    await maybeAutoEnqueueWiki(db, analysisId);
   } catch (error) {
     // A newer run owns the row now; its outcome is the one to record.
     if (error instanceof SupersededError) throw error;

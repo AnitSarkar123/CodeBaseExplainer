@@ -21,8 +21,7 @@ pnpm.
   instead of relying on memory.
 - The spec for the current phase is in `docs/specs/`. Build what it asks and
   stop.
-- Decisions and limitations are in `docs/project-doc.md` and
-  `IMPLEMENTATION_PLAN.md`.
+- Decisions and limitations are in `IMPLEMENTATION_PLAN.md`.
 
 ## Non-negotiable
 

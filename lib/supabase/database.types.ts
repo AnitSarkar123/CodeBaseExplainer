@@ -81,6 +81,7 @@ export type Database = {
       }
       analyses: {
         Row: {
+          analysis_detail: Json | null
           commit_sha: string | null
           coverage: Json | null
           estimated_repo_bytes: number | null
@@ -92,6 +93,8 @@ export type Database = {
           id: string
           organization_id: string
           project_id: string
+          python_projects: Json | null
+          python_symbols: Json | null
           ref_name: string
           ref_type: string
           schema_version: number | null
@@ -101,6 +104,7 @@ export type Database = {
           status: Database["public"]["Enums"]["analysis_status"]
         }
         Insert: {
+          analysis_detail?: Json | null
           commit_sha?: string | null
           coverage?: Json | null
           estimated_repo_bytes?: number | null
@@ -112,6 +116,8 @@ export type Database = {
           id?: string
           organization_id: string
           project_id: string
+          python_projects?: Json | null
+          python_symbols?: Json | null
           ref_name?: string
           ref_type?: string
           schema_version?: number | null
@@ -121,6 +127,7 @@ export type Database = {
           status?: Database["public"]["Enums"]["analysis_status"]
         }
         Update: {
+          analysis_detail?: Json | null
           commit_sha?: string | null
           coverage?: Json | null
           estimated_repo_bytes?: number | null
@@ -132,6 +139,8 @@ export type Database = {
           id?: string
           organization_id?: string
           project_id?: string
+          python_projects?: Json | null
+          python_symbols?: Json | null
           ref_name?: string
           ref_type?: string
           schema_version?: number | null
@@ -1017,6 +1026,127 @@ export type Database = {
           },
         ]
       }
+      wiki_sections: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          section_path: string
+          kind: string
+          title: string
+          body: string
+          model: string
+          content_hash: string
+          citations: Json
+          dropped_citations: number
+          verification_status: string
+          failed_claims: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          section_path: string
+          kind: string
+          title: string
+          body: string
+          model: string
+          content_hash: string
+          citations?: Json
+          dropped_citations?: number
+          verification_status?: string
+          failed_claims?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          section_path?: string
+          kind?: string
+          title?: string
+          body?: string
+          model?: string
+          content_hash?: string
+          citations?: Json
+          dropped_citations?: number
+          verification_status?: string
+          failed_claims?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wiki_sections_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
+      wiki_generation_metrics: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          run_key: string
+          mode: string
+          sections_generated: number
+          relevant_templates: number
+          cache_hits: number
+          verification_passed: number
+          verification_failed: number
+          dropped_citations: number
+          prompt_tokens: number
+          completion_tokens: number
+          wall_time_ms: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          run_key: string
+          mode: string
+          sections_generated?: number
+          relevant_templates?: number
+          cache_hits?: number
+          verification_passed?: number
+          verification_failed?: number
+          dropped_citations?: number
+          prompt_tokens?: number
+          completion_tokens?: number
+          wall_time_ms?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          run_key?: string
+          mode?: string
+          sections_generated?: number
+          relevant_templates?: number
+          cache_hits?: number
+          verification_passed?: number
+          verification_failed?: number
+          dropped_citations?: number
+          prompt_tokens?: number
+          completion_tokens?: number
+          wall_time_ms?: number
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wiki_generation_metrics_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
     }
     Views: {
       [_ in never]: never
@@ -1025,6 +1155,19 @@ export type Database = {
       add_job_dependency: {
         Args: { p_depends_on_job_id: number; p_job_id: number }
         Returns: boolean
+      }
+      bump_wiki_metrics: {
+        Args: {
+          p_analysis_id: string
+          p_organization_id: string
+          p_prompt_tokens: number
+          p_completion_tokens: number
+          p_dropped_citations: number
+          p_verification_passed: number
+          p_verification_failed: number
+          p_wall_time_ms: number
+        }
+        Returns: undefined
       }
       cancel_job: {
         Args: { p_msg_id: number }

@@ -53,6 +53,15 @@ export class NotFoundError extends Error {
   }
 }
 
+function isToolEnvelope(value: unknown): value is ToolResult<unknown> {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    typeof Reflect.get(value, "ok") === "boolean" &&
+    typeof Reflect.get(value, "tool") === "string" &&
+    typeof Reflect.get(value, "notice") === "string"
+  );
+}
+
 // Wraps a tool's raw work: one deadline, one error mapping. The caller's
 // signal and the deadline are combined, so both can stop the run.
 export async function runTool<T>(
@@ -70,6 +79,10 @@ export async function runTool<T>(
   const signal = AbortSignal.any([options.signal ?? new AbortController().signal, AbortSignal.timeout(timeoutMs)]);
   try {
     const data = await work(signal);
+    // Tools that already answer with an envelope (success/failure) are passed
+    // through as they are — wrapping one envelope in another hides the real
+    // payload one level too deep for every consumer, model or UI alike.
+    if (isToolEnvelope(data)) return data as ToolResult<T>;
     return success(tool, data);
   } catch (error) {
     if (error instanceof ArgumentError) {

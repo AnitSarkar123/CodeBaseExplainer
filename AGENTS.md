@@ -14,8 +14,7 @@ A local app that reads a public GitHub repo and draws it as a dependency map.
 Everything on screen comes from really parsing the code. The AI explains what
 the parser found, it never decides what's there.
 
-Why any of these rules exist is in `docs/project-doc.md`. This file is the
-rules themselves.
+This file holds the rules themselves.
 
 ## Stack
 
@@ -34,8 +33,6 @@ inside the installed package rather than going from memory.
 
 Spec driven. Nothing gets built without a spec.
 
-- `docs/project-doc.md` — what this app is and every decision behind it. Read
-  the part you need. Don't ask me to paste it.
 - `docs/specs/phase-NN.md` — one per phase, written just before it starts.
   Behaviour and an acceptance check, never filenames.
 - This file — always true, read on every prompt.
