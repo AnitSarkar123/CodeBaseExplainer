@@ -10,7 +10,7 @@ import type { WikiMode } from "./modes.ts";
 // Caps keep one section's prompt inside the free tier's context budget: a
 // section documents its own evidence, not the whole repository.
 
-type Loaded = Structure & {
+export type Loaded = Structure & {
   organizationId: string;
   repository: { owner: string; name: string };
   commitSha: string;

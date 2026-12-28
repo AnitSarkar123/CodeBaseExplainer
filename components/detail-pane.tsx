@@ -11,6 +11,8 @@ import { groupFan, groupId } from "@/lib/graph/view";
 import type { Edge, ParsedFile, Project } from "@/lib/parser/types";
 import { railLabel, UNCLASSIFIED, type ModelRole } from "@/lib/roles";
 import { ExplanationPanel, targetKey, type ExplainTarget, type ExplanationState, type Freshness } from "./explanation-panel";
+import { WorkspaceActions } from "./workspace-actions";
+import { sourceUrl } from "@/lib/workspace/links";
 import { CategorySwatch } from "./map/swatch";
 
 export type Tab = "structure" | "explanation";
@@ -92,6 +94,12 @@ export function DetailPane(props: Props) {
         onTab={props.onTab}
         explanation={explanation({ kind: "file", path: file.path })}
       >
+        <div className="mb-2">
+          <WorkspaceActions
+            target={{ analysisId: props.analysisId, path: file.path }}
+            history={{ kind: "file", id: file.path, label: file.path, href: sourceUrl({ analysisId: props.analysisId, path: file.path }) }}
+          />
+        </div>
         <FileStructure
           file={file}
           modelRole={props.modelRoles.get(file.path) ?? null}

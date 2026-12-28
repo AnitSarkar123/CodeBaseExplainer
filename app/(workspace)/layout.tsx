@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { ChatDock } from "@/components/chat/chat-dock";
 import { ThemeControl } from "@/components/theme-control";
+import { WorkspaceBar } from "@/components/workspace-bar";
 import { WorkspaceNav } from "@/components/workspace-nav";
 import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
@@ -28,6 +29,7 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
           afterLeaveOrganizationUrl="/start"
         />
         <WorkspaceNav />
+        <WorkspaceBar />
         <div className="ml-auto flex items-center gap-3">
           <ThemeControl initial={theme} />
           <UserButton />

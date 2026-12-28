@@ -38,6 +38,8 @@ export function AnalysisView({
   analysisId,
   commitSha,
   repository,
+  initialFile,
+  initialWalk = null,
 }: {
   files: ParsedFile[];
   edges: Edge[];
@@ -50,17 +52,19 @@ export function AnalysisView({
   analysisId: string;
   commitSha: string;
   repository: Omit<RepositoryFacts, "routes">;
+  initialFile?: string;
+  initialWalk?: Direction | null;
 }) {
   const folding = useMemo(() => foldDirectories(files), [files]);
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files]);
   const [open, setOpen] = useState<ReadonlyMap<string, number>>(() => new Map());
   const [refit, setRefit] = useState(0);
-  const [selection, setSelection] = useState<Selection>(null);
+  const [selection, setSelection] = useState<Selection>(() => (initialFile ? { kind: "file", path: initialFile } : null));
   const [hover, setHover] = useState<Selection>(null);
   // Held here rather than in the pane so it outlives every change of selection.
   const [tab, setTab] = useState<Tab>("structure");
   // Likewise, so the same walk shows for each file while comparing them.
-  const [walk, setWalk] = useState<Direction | null>(null);
+  const [walk, setWalk] = useState<Direction | null>(initialWalk);
   const [insightsOpen, setInsightsOpen] = useState(false);
   const [category, setCategory] = useState<string | null>(null);
   // The centre column shows the map, the route table or the symbol list; the

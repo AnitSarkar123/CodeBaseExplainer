@@ -36,6 +36,8 @@ import { storeResult, storedCoverage } from "../lib/pipeline/store.ts";
 import { downloadArchive, parseRepositoryUrl } from "../lib/pipeline/github.ts";
 import { AlreadyRunningError, claimAnalysis } from "../lib/pipeline/run.ts";
 import { runWikiSectionJob } from "../lib/wiki/job.ts";
+import { runLessonJob } from "../lib/learn/job.ts";
+import { isCourseJobPayload, runCourseJob } from "../lib/course/job.ts";
 import { maybeAutoEnqueueWiki } from "../lib/wiki/queue.ts";
 import type { Database, Json } from "../lib/supabase/database.types.ts";
 
@@ -147,6 +149,9 @@ async function dispatch(db: Db, job: ClaimedJob, signal: AbortSignal): Promise<J
       return runParseJob(db, job, signal);
     case "generate_wiki":
       return runWikiSectionJob(db, job, signal);
+    case "generate_lesson":
+      if (isCourseJobPayload(job.payload)) return runCourseJob(db, job, signal);
+      return runLessonJob(db, job, signal);
     default:
       // Claiming a type this process cannot run would burn an attempt and
       // eventually dead-letter a job that was never broken.

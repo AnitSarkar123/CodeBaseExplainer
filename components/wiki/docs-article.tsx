@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import { openChat } from "@/lib/ui/chat-url";
+import { learnUrl } from "@/lib/workspace/links";
 
 import { extractHeadings, WikiMarkdown } from "./wiki-markdown";
 import { WikiDiagram } from "./wiki-diagram";
@@ -176,6 +177,12 @@ export function DocsArticle({
             className="rounded border border-line px-1.5 py-0.5 text-[0.6875rem] text-fg-muted hover:bg-raised hover:text-fg"
           >
             Explore Source
+          </Link>
+          <Link
+            href={learnUrl({ analysisId, path: firstPath, wikiSection: section.section_path })}
+            className="rounded border border-line px-1.5 py-0.5 text-[0.6875rem] text-fg-muted hover:bg-raised hover:text-fg"
+          >
+            Learn Interactively
           </Link>
           <button
             type="button"

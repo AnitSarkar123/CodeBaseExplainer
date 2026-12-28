@@ -34,6 +34,8 @@ export type RunAgentOptions = {
   config?: AiConfig;
   signal?: AbortSignal;
   maxSteps?: number;
+  /** Optional system prompt override for a specialised caller (the tutor). */
+  system?: string;
 };
 
 const PARAM_DESCRIPTIONS: Record<string, { type: "string" | "integer"; description: string }> = {
@@ -91,7 +93,7 @@ export async function* runAgent(options: RunAgentOptions): AsyncGenerator<AgentE
   const window = windowHistory(history, budgetTokens);
   const summary = summarizeDropped(window.dropped);
   const messages: ChatMessage[] = [
-    { role: "system", content: SYSTEM_PROMPT },
+    { role: "system", content: options.system ?? SYSTEM_PROMPT },
     ...(summary !== "" ? [{ role: "system" as const, content: summary }] : []),
     ...window.kept,
     { role: "user", content: options.userMessage },

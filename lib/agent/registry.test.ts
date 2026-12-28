@@ -23,15 +23,14 @@ describe("tool registry", () => {
         "get_directory_tree", "get_git_history", "get_module_graph",
         "get_repository_architecture", "get_repository_metadata",
         "get_symbol_definition", "list_files", "list_routes", "list_symbols",
-        "read_file", "read_source_range", "search_code", "search_symbols",
-        "search_wiki", "trace_possible_call_path",
+        "read_file", "read_source_range", "search_code", "search_lessons",
+        "search_symbols", "search_wiki", "trace_possible_call_path",
       ],
     );
-    // search_wiki exists because the wiki storage does (phase 16);
-    // the visual-lesson tool stays absent while Visual Learn has no storage,
-    // and a stub that always errors is not a tool.
+    // search_wiki and search_lessons exist because the wiki and course
+    // lesson stores do; both read the stored rows, never a stub.
     assert.equal(TOOLS.some((tool) => tool.name === "search_wiki"), true);
-    assert.equal(TOOLS.some((tool) => tool.name.includes("lesson")), false);
+    assert.equal(TOOLS.some((tool) => tool.name === "search_lessons"), true);
   });
 
   it("marks every tool read-only", () => {

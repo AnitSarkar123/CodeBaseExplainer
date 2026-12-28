@@ -7,6 +7,8 @@ import { useHighlightedLines } from "@/components/ui/shiki-code";
 import { TOKEN_CLASS, tokenizeLine } from "@/lib/ui/highlight";
 import { callTool } from "@/lib/ui/tool-client";
 import { openChat } from "@/lib/ui/chat-url";
+import { WorkspaceActions } from "@/components/workspace-actions";
+import { sourceUrl } from "@/lib/workspace/links";
 
 // The source explorer: searchable file tree, read-only viewer with grammar
 // highlighting (Shiki, falling back to the fast tokenizer for first paint),
@@ -165,6 +167,17 @@ export function SourceExplorer({ analysisId }: { analysisId: string }) {
                 </button>
               </div>
             </header>
+            <div className="flex items-center gap-2 border-b border-line px-3 py-1">
+              <WorkspaceActions
+                target={{ analysisId, path: source.path, symbol: selectedSymbol ?? undefined }}
+                history={{
+                  kind: selectedSymbol ? "symbol" : "file",
+                  id: selectedSymbol ?? source.path,
+                  label: selectedSymbol ?? source.path,
+                  href: sourceUrl({ analysisId, path: source.path, symbol: selectedSymbol ?? undefined }),
+                }}
+              />
+            </div>
             <div className="flex min-h-0 flex-1">
               <CodeBody source={source} highlight={highlight} />
 

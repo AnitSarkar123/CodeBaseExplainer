@@ -116,26 +116,55 @@ export async function findTests(ctx: ToolContext, args: Args): Promise<ToolSucce
 // search_wiki: full-text over the generated wiki document. The document is
 // one row, so the search walks its paragraphs and returns the ones that match,
 // with the file citations each paragraph carries.
-export async function searchWiki(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: { excerpt: string; citations: string[] }[] }>> {
+export async function searchWiki(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: { excerpt: string; citations: string[]; section?: string }[] }>> {
   allowFields(args, ["query", "limit", "timeoutMs"]);
   const query = stringArg(args, "query", { max: 256 })!.toLowerCase();
   const limit = intArg(args, "limit", { min: 1, max: PAGE_MAX, optional: true, default: 20 });
-  const doc = await readWikiRow(ctx);
-  if (!doc) return success("search_wiki", { items: [] });
+  const { data, error } = await ctx.db
+    .from("wiki_sections")
+    .select("section_path, title, body")
+    .eq("analysis_id", ctx.analysisId)
+    .limit(80);
+  if (error) throw new ToolUnavailableError("the wiki could not be read: " + error.message);
   const newline = String.fromCharCode(10);
-  const items: { excerpt: string; citations: string[] }[] = [];
-  const marker = new RegExp("\[\[(?:file|symbol):([^\]]+)\]\]", "g");
-  for (const paragraph of doc.body.split(newline + newline)) {
-    if (!paragraph.toLowerCase().includes(query)) continue;
-    const citations = [...paragraph.matchAll(marker)].map((match) => match[1]);
-    items.push({ excerpt: paragraph.slice(0, 600), citations: [...new Set(citations)] });
-    if (items.length >= limit) break;
+  const items: { excerpt: string; citations: string[]; section?: string }[] = [];
+  for (const section of data ?? []) {
+    const marker = new RegExp(String.fromCharCode(92) + "[[(?:file|symbol):([^" + String.fromCharCode(93) + "]+)" + String.fromCharCode(92) + String.fromCharCode(93) + String.fromCharCode(92) + String.fromCharCode(93) + "]", "g");
+    const paragraphs = typeof section.body === "string" ? section.body.split(newline + newline) : [];
+    for (const paragraph of paragraphs) {
+      if (!paragraph.toLowerCase().includes(query)) continue;
+      const citations = [...paragraph.matchAll(marker)].map((match) => match[1]);
+      items.push({ excerpt: paragraph.slice(0, 600), citations: [...new Set(citations)], section: section.title });
+      if (items.length >= limit) return success("search_wiki", { items });
+    }
   }
   return success("search_wiki", { items });
 }
 
-async function readWikiRow(ctx: ToolContext): Promise<{ body: string } | null> {
-  const { data, error } = await ctx.db.from("wiki_documents").select("body").eq("analysis_id", ctx.analysisId).maybeSingle();
-  if (error) throw new ToolUnavailableError("the wiki could not be read: " + error.message);
-  return data;
+export async function searchLessons(ctx: ToolContext, args: Args): Promise<ToolSuccess<{ items: { lessonId: string; title: string; subject: string; status: string; summary: string }[] }>> {
+  allowFields(args, ["query", "limit", "timeoutMs"]);
+  const raw = stringArg(args, "query", { max: 256, optional: true }) ?? "";
+  const query = raw.toLowerCase();
+  const limit = intArg(args, "limit", { min: 1, max: PAGE_MAX, optional: true, default: 10 });
+  const { data, error } = await ctx.db
+    .from("course_lessons")
+    .select("lesson_id, status, content")
+    .eq("analysis_id", ctx.analysisId)
+    .order("position", { ascending: true })
+    .limit(60);
+  if (error) throw new ToolUnavailableError("the lessons could not be read: " + error.message);
+  const items: { lessonId: string; title: string; subject: string; status: string; summary: string }[] = [];
+  for (const row of data ?? []) {
+    const content = typeof row.content === "object" && row.content !== null && !Array.isArray(row.content)
+      ? (row.content as Record<string, unknown>)
+      : null;
+    const title = typeof content?.title === "string" ? content.title : "";
+    const subject = typeof content?.subject === "string" ? content.subject : "";
+    const summary = typeof content?.summary === "string" ? content.summary : "";
+    if (query !== "" && !(title + " " + subject + " " + summary + " " + row.lesson_id).toLowerCase().includes(query)) continue;
+    items.push({ lessonId: row.lesson_id, title: title || row.lesson_id, subject, status: row.status, summary });
+    if (items.length >= limit) break;
+  }
+  return success("search_lessons", { items });
 }
+

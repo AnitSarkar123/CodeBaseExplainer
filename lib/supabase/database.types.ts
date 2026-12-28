@@ -1026,6 +1026,201 @@ export type Database = {
           },
         ]
       }
+      course_outlines: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          mode: string
+          outline: Json
+          model: string
+          content_hash: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          mode: string
+          outline: Json
+          model: string
+          content_hash: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          mode?: string
+          outline?: Json
+          model?: string
+          content_hash?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
+      course_lessons: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          lesson_id: string
+          module_id: string
+          position: number
+          status: string
+          content: Json | null
+          model: string | null
+          content_hash: string | null
+          findings: Json
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          lesson_id: string
+          module_id: string
+          position: number
+          status?: string
+          content?: Json | null
+          model?: string | null
+          content_hash?: string | null
+          findings?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          lesson_id?: string
+          module_id?: string
+          position?: number
+          status?: string
+          content?: Json | null
+          model?: string | null
+          content_hash?: string | null
+          findings?: Json
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tutor_progress: {
+        Row: {
+          id: string
+          organization_id: string
+          user_id: string
+          analysis_id: string
+          level: string
+          completed_lessons: string[]
+          bookmarks: string[]
+          quiz_results: Json
+          weak_concepts: string[]
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          user_id: string
+          analysis_id: string
+          level?: string
+          completed_lessons?: string[]
+          bookmarks?: string[]
+          quiz_results?: Json
+          weak_concepts?: string[]
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          user_id?: string
+          analysis_id?: string
+          level?: string
+          completed_lessons?: string[]
+          bookmarks?: string[]
+          quiz_results?: Json
+          weak_concepts?: string[]
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      learn_lessons: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          position: number
+          slug: string
+          module: string
+          title: string
+          summary: string
+          minutes: number
+          nodes: Json
+          edges: Json
+          steps: Json
+          code_path: string
+          code_language: string
+          code_source: string
+          model: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          position: number
+          slug: string
+          module: string
+          title: string
+          summary: string
+          minutes?: number
+          nodes?: Json
+          edges?: Json
+          steps?: Json
+          code_path: string
+          code_language: string
+          code_source: string
+          model: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          position?: number
+          slug?: string
+          module?: string
+          title?: string
+          summary?: string
+          minutes?: number
+          nodes?: Json
+          edges?: Json
+          steps?: Json
+          code_path?: string
+          code_language?: string
+          code_source?: string
+          model?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "learn_lessons_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "learn_lessons_analysis_id_fkey"
+            columns: ["analysis_id"]
+            isOneToOne: false
+            referencedRelation: "analyses"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       wiki_sections: {
         Row: {
           id: string
