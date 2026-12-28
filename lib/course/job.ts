@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAiClient } from "../ai/client.ts";
-import { AbandonedError, checkpointJob, isJobCancelled, type ClaimedJob } from "../supabase/queue.ts";
+import { AbandonedError, checkpointJob, enqueueJob, isJobCancelled, type ClaimedJob } from "../supabase/queue.ts";
 import type { Database, Json } from "../supabase/database.types.ts";
 import { loadStructure } from "../wiki/evidence.ts";
 import { buildGrounding, buildLessonEvidence, buildOutlineEvidence, loadWikiDigest } from "./evidence.ts";
@@ -171,6 +171,19 @@ async function runLessonStage(
       contentHash: evidenceHash,
       findings,
     });
+    // Asynchronous independent verification of the stored lesson document.
+    try {
+      await enqueueJob(
+        db,
+        structure.organizationId,
+        "verify_citations",
+        `verify:lesson:${payload.analysisId}:${payload.lessonId}:${Date.now()}`,
+        { analysisId: payload.analysisId, kind: "lesson", ref: payload.lessonId, mode: "deep" },
+        { analysisId: payload.analysisId, maxAttempts: 1 },
+      );
+    } catch {
+      // Verification is additive; a failed enqueue never fails the lesson.
+    }
     return { stage: "lesson", lessonId: payload.lessonId, status, corrected, unsupportedClaims: findings.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

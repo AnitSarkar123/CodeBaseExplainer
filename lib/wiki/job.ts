@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAiClient } from "../ai/client.ts";
 import {
   AbandonedError,
+  enqueueJob,
   checkpointJob,
   isJobCancelled,
   type ClaimedJob,
@@ -168,6 +169,20 @@ export async function runWikiSectionJob(db: Db, job: ClaimedJob, signal: AbortSi
     verificationFailed: status === "flagged" ? 1 : 0,
     wallTimeMs: Date.now() - startedAt,
   });
+
+  // Asynchronous independent verification of the stored section.
+  try {
+    await enqueueJob(
+      db,
+      structure.organizationId,
+      "verify_citations",
+      `verify:wiki:${payload.analysisId}:${payload.sectionPath}:${Date.now()}`,
+      { analysisId: payload.analysisId, kind: "wiki", ref: payload.sectionPath, mode: payload.mode },
+      { analysisId: payload.analysisId, maxAttempts: 1 },
+    );
+  } catch {
+    // Verification is additive; never fail the section on an enqueue problem.
+  }
 
   return { sectionPath: payload.sectionPath, status, dropped: written.dropped, tokens };
 }

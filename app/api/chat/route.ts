@@ -2,6 +2,7 @@ import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { enqueueJob } from "@/lib/supabase/queue";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { runAgent, MAX_STEPS } from "@/lib/agent/chat/agent";
 import { appendMessages, getSession, renameSessionFromMessage } from "@/lib/agent/chat/store";
@@ -70,9 +71,33 @@ export async function POST(request: Request): Promise<Response> {
         // The agent run can outlive the 60-second Clerk token that started the
         // request, so the final write uses the server client (membership was
         // already proven by the RLS session read above).
-        await appendMessages(createAdminSupabase(), session.organization_id, session.id, [
+        const admin = createAdminSupabase();
+        await appendMessages(admin, session.organization_id, session.id, [
           { role: "assistant", content: answer, citations, toolName: toolsUsed.length > 0 ? toolsUsed.join(",") : undefined, toolResult: { steps: MAX_STEPS, toolsUsed } },
         ]);
+        // Queue an independent verification of the stored answer.
+        try {
+          const saved = await admin
+            .from("chat_messages")
+            .select("id")
+            .eq("session_id", session.id)
+            .eq("role", "assistant")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (saved.data?.id) {
+            await enqueueJob(
+              admin,
+              session.organization_id,
+              "verify_citations",
+              `verify:chat:${session.id}:${saved.data.id}`,
+              { analysisId: session.analysis_id, kind: "chat", ref: saved.data.id, mode: "deep" },
+              { analysisId: session.analysis_id, maxAttempts: 1 },
+            );
+          }
+        } catch {
+          // Chat answers verify asynchronously; an enqueue failure is not fatal.
+        }
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       } catch (error) {
         const message = error instanceof Error ? error.message : "the chat request failed";

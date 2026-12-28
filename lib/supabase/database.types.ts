@@ -1146,6 +1146,54 @@ export type Database = {
         }
         Relationships: []
       }
+      verification_reports: {
+        Row: {
+          id: string
+          organization_id: string
+          analysis_id: string
+          content_kind: string
+          content_ref: string
+          status: string
+          summary: Json
+          report: Json
+          attempts: number
+          corrected: boolean
+          model: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          organization_id: string
+          analysis_id: string
+          content_kind: string
+          content_ref: string
+          status: string
+          summary?: Json
+          report: Json
+          attempts?: number
+          corrected?: boolean
+          model?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          organization_id?: string
+          analysis_id?: string
+          content_kind?: string
+          content_ref?: string
+          status?: string
+          summary?: Json
+          report?: Json
+          attempts?: number
+          corrected?: boolean
+          model?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       learn_lessons: {
         Row: {
           id: string
