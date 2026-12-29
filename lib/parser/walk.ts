@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fallbackAdapter } from "./adapters/fallback.ts";
 import { selectAdapter, type FrameworkAdapter } from "./adapters/index.ts";
-import type { ExcludedDirectory, Project, SkippedFile } from "./types.ts";
+import type { ExcludedDirectory, Project, SamplingReport, SkippedFile } from "./types.ts";
 
 export const CODE_EXTENSIONS = [
   ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
@@ -28,6 +28,14 @@ export type CandidateFile = {
   project: string;
 };
 
+export type WalkOptions = {
+  mode?: string;
+  maxFiles?: number;
+  maxCandidateBytes?: number;
+  maxFileBytes?: number;
+  excludedDirs?: readonly string[];
+};
+
 export type WalkResult = {
   candidates: CandidateFile[];
   skipped: SkippedFile[];
@@ -47,6 +55,7 @@ export type WalkResult = {
     binaryFiles: number;
     monorepo: boolean;
   };
+  sampling: SamplingReport;
 };
 
 type CurrentProject = { path: string; adapter: FrameworkAdapter };
@@ -87,8 +96,12 @@ function genericExclusion(name: string): string | null {
   return null;
 }
 
-export function walkRepository(root: string): WalkResult {
+export function walkRepository(root: string, options: WalkOptions = {}): WalkResult {
   let packageManifestCount = 0;
+  const maxFiles = options.maxFiles ?? Number.POSITIVE_INFINITY;
+  const maxCandidateBytes = options.maxCandidateBytes ?? Number.POSITIVE_INFINITY;
+  const maxFileBytes = options.maxFileBytes ?? MAX_FILE_BYTES;
+  const excludedDirs = new Set((options.excludedDirs ?? []).map((name) => name.toLowerCase()));
   const result: WalkResult = {
     candidates: [],
     skipped: [],
@@ -103,6 +116,14 @@ export function walkRepository(root: string): WalkResult {
       generatedFiles: 0,
       binaryFiles: 0,
       monorepo: false,
+    },
+    sampling: {
+      mode: options.mode ?? "standard",
+      limitFiles: Number.isFinite(maxFiles) ? maxFiles : 0,
+      limitBytes: Number.isFinite(maxCandidateBytes) ? maxCandidateBytes : 0,
+      complete: true,
+      omittedFiles: 0,
+      candidateBytes: 0,
     },
   };
 
@@ -144,7 +165,10 @@ export function walkRepository(root: string): WalkResult {
       const relativePath = toPosix(path.relative(root, absolutePath));
 
       if (entry.isDirectory()) {
-        const reason = genericExclusion(entry.name) ?? project.adapter.excludeDirectory(within(project, relativePath));
+        const modeExcluded = excludedDirs.has(entry.name.toLowerCase());
+        const reason = modeExcluded
+          ? "excluded in large-repository mode"
+          : genericExclusion(entry.name) ?? project.adapter.excludeDirectory(within(project, relativePath));
         if (reason) {
           result.excludedDirectories.push({ path: relativePath, reason });
           continue;
@@ -183,11 +207,19 @@ export function walkRepository(root: string): WalkResult {
         continue;
       }
 
-      const candidate = readCandidate(absolutePath, relativePath, project.path, project.adapter.reachedBy(within(project, relativePath)));
+      if (result.candidates.length >= maxFiles || result.sampling.candidateBytes >= maxCandidateBytes) {
+        result.sampling.omittedFiles++;
+        result.sampling.complete = false;
+        continue;
+      }
+      const candidate = readCandidate(absolutePath, relativePath, project.path, project.adapter.reachedBy(within(project, relativePath)), maxFileBytes);
       if ("reason" in candidate) {
         if (candidate.reason === "binary") result.ingestion.binaryFiles++;
         result.skipped.push(candidate);
-      } else result.candidates.push(candidate);
+      } else {
+        result.sampling.candidateBytes += candidate.bytes;
+        result.candidates.push(candidate);
+      }
     }
   };
 
@@ -250,6 +282,7 @@ function readCandidate(
   relativePath: string,
   project: string,
   reachedBy: string | null,
+  maxFileBytes: number = MAX_FILE_BYTES,
 ): CandidateFile | SkippedFile {
   let buffer: Buffer;
   try {
@@ -257,11 +290,11 @@ function readCandidate(
   } catch (error) {
     return { path: relativePath, reason: "unreadable", detail: error instanceof Error ? error.message : String(error) };
   }
-  if (buffer.byteLength > MAX_FILE_BYTES) {
+  if (buffer.byteLength > maxFileBytes) {
     return {
       path: relativePath,
       reason: "too-large",
-      detail: `${buffer.byteLength} bytes, limit ${MAX_FILE_BYTES}`,
+      detail: `${buffer.byteLength} bytes, limit ${maxFileBytes}`,
     };
   }
   if (buffer.includes(0)) {

@@ -1395,6 +1395,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      prune_operational_data: {
+        Args: { p_days?: number }
+        Returns: Json
+      }
+      resource_report: {
+        Args: { p_organization_id: string }
+        Returns: Json
+      }
       add_job_dependency: {
         Args: { p_depends_on_job_id: number; p_job_id: number }
         Returns: boolean

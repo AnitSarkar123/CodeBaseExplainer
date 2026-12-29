@@ -10,6 +10,7 @@ import { STALE_AFTER_MS } from "./stages.ts";
 import { indexAnalysis } from "../retrieval/index.ts";
 import { storeResult, storedCoverage } from "./store.ts";
 import { enqueueParseJob } from "./queue.ts";
+import { limitsForEstimate } from "./limits.ts";
 import { maybeAutoEnqueueWiki } from "../wiki/queue.ts";
 
 type Db = SupabaseClient<Database>;
@@ -65,18 +66,34 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
     await enter(db, claimed, "fetch", `Resolving ${claimed.refType} ${claimed.refName} of ${repository.owner}/${repository.name}`);
     const sha = await resolveRefCommit(repository, claimed.refName);
     const metadata = await estimateRepository(repository);
-    if (metadata.estimatedSizeBytes > 100 * 1024 * 1024) {
-      throw new Error(`${repository.owner}/${repository.name} is over the 100 MB bounded-ingestion limit; use the optional standalone worker`);
+    const limits = limitsForEstimate(metadata.estimatedSizeBytes);
+    if (metadata.estimatedSizeBytes > limits.hardMaxRepoBytes) {
+      throw new Error(
+        `${repository.owner}/${repository.name} is over ${Math.round(limits.hardMaxRepoBytes / 1024 / 1024)} MB even for bounded sampling; use the standalone worker with a higher ANALYSIS_MAX_* budget`,
+      );
     }
     await update(db, claimed, {
       commit_sha: sha,
       estimated_repo_bytes: metadata.estimatedSizeBytes,
       stage_message: `Downloading ${repository.owner}/${repository.name} at ${sha.slice(0, 7)}`,
     });
-    await downloadArchive(repository, sha, workdir);
+    await downloadArchive(repository, sha, workdir, { limits });
 
-    await enter(db, claimed, "select", "Walking the repository for TypeScript and JavaScript files");
-    const selection = selectFiles(workdir);
+    await enter(
+      db,
+      claimed,
+      "select",
+      limits.mode === "large"
+        ? "Walking the repository (large mode: bounded sample)"
+        : "Walking the repository for source files",
+    );
+    const selection = selectFiles(workdir, {
+      mode: limits.mode,
+      maxFiles: limits.maxFiles,
+      maxCandidateBytes: limits.maxCandidateBytes,
+      maxFileBytes: limits.maxFileBytes,
+      excludedDirs: limits.excludedDirs,
+    });
 
     const { candidates, skipped } = selection.walk;
     await enter(db, claimed, "parse", `Parsing ${count(candidates.length, "file")}${skipped.length ? `, ${skipped.length} skipped` : ""}`);
@@ -105,7 +122,7 @@ export async function continueRun(db: Db, claimed: ClaimedRun): Promise<void> {
       } as Json,
       schema_version: SCHEMA_VERSION,
       ingestion_state: diff,
-      stage_message: `Mapped ${count(result.files.length, "file")} and ${count(result.edges.length, "edge")}`,
+      stage_message: `Mapped ${count(result.files.length, "file")} and ${count(result.edges.length, "edge")}${limits.mode === "large" ? " (bounded sample)" : ""}`,
     });
 
     // Proactive trigger, same as the standalone worker's completion path.

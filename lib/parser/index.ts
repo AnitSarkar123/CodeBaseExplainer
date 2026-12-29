@@ -28,21 +28,22 @@ import { walkRepository, withinProject, type WalkResult } from "./walk.ts";
 import { isPythonFile, parsePythonSelection } from "./python.ts";
 import { getLanguageAdapter } from "./registry.ts";
 import { parseStaticLanguages } from "./static-languages/index.ts";
+import type { WalkOptions } from "./walk.ts";
 
 export type Selection = { root: string; walk: WalkResult };
 
-export async function parseRepository(directory: string): Promise<ParseResult> {
-  return parseSelection(selectFiles(directory));
+export async function parseRepository(directory: string, options: WalkOptions = {}): Promise<ParseResult> {
+  return parseSelection(selectFiles(directory, options));
 }
 
 // Selecting and parsing are separate calls so a caller can report which one
 // it's in; together they are exactly parseRepository.
-export function selectFiles(directory: string): Selection {
+export function selectFiles(directory: string, options: WalkOptions = {}): Selection {
   const root = path.resolve(directory);
   if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error(`Not a directory: ${root}`);
   }
-  return { root, walk: walkRepository(root) };
+  return { root, walk: walkRepository(root, options) };
 }
 
 export async function parseSelection({ root, walk }: Selection): Promise<ParseResult> {
@@ -119,6 +120,7 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
     skipped: new Map(skipped.map((file) => [file.path, file])),
     excludedDirectories: walk.excludedDirectories,
     workspacePackages: walk.workspacePackages,
+    sampled: !walk.sampling.complete,
   });
 
   const coverage: Coverage["imports"] = {
@@ -332,8 +334,11 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
   });
   const files = [...javascriptFiles, ...pythonFiles, ...nativeParsedFiles].sort((a, b) => a.path.localeCompare(b.path));
 
-  if (files.length + skipped.length !== walk.found) {
-    throw new Error(`Coverage doesn't add up: found ${walk.found}, parsed ${files.length}, skipped ${skipped.length}`);
+  const omittedBySampling = walk.sampling?.omittedFiles ?? 0;
+  if (files.length + skipped.length + omittedBySampling !== walk.found) {
+    throw new Error(
+      `Coverage doesn't add up: found ${walk.found}, parsed ${files.length}, skipped ${skipped.length}, sampled out ${omittedBySampling}`,
+    );
   }
 
   const directories = [...new Set(files.map((file) => file.module))]
@@ -485,6 +490,7 @@ export async function parseSelection({ root, walk }: Selection): Promise<ParseRe
         excludedDirectories: walk.excludedDirectories,
       },
       imports: coverage,
+      sampling: walk.sampling,
       byLanguage,
       routes: {
         omitted: [...conventions.omitted, ...python.omittedRoutes],

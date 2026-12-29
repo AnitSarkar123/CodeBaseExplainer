@@ -237,7 +237,8 @@ export type ExcludedReason =
   | "non-code-file"
   | "declaration-file"
   | "target-skipped"
-  | "in-excluded-directory";
+  | "in-excluded-directory"
+  | "sampled-out";
 
 export type UnresolvedReason =
   | "non-literal-dynamic-import"
@@ -277,6 +278,16 @@ export type StatusCounts = {
   unresolved: number;
 };
 
+/** What a bounded walk kept and what it left out (large-repository mode). */
+export type SamplingReport = {
+  mode: string;
+  limitFiles: number;
+  limitBytes: number;
+  complete: boolean;
+  omittedFiles: number;
+  candidateBytes: number;
+};
+
 export type Coverage = {
   ingestion: {
     languages: Record<string, number>;
@@ -308,6 +319,7 @@ export type Coverage = {
     external: Record<ExternalKind, number>;
     unresolvedByReason: Partial<Record<UnresolvedReason, number>>;
   }>>;
+  sampling?: SamplingReport;
   routes: {
     /** Route declarations left out because the method or the full pattern isn't written in the syntax. */
     omitted: OmittedRoute[];

@@ -28,6 +28,8 @@ export type RepositoryIndex = {
   skipped: Map<string, SkippedFile>;
   excludedDirectories: ExcludedDirectory[];
   workspacePackages: Set<string>;
+  /** True when the walk sampled the repository: files it never read are explained, not a bug. */
+  sampled?: boolean;
 };
 
 export type Resolver = {
@@ -107,6 +109,11 @@ export function createResolver(index: RepositoryIndex): Resolver {
 
     if (!isCodeFile(relativePath)) {
       return { status: "excluded", reason: "non-code-file", detail: relativePath };
+    }
+
+    if (index.sampled) {
+      // A bounded walk intentionally left this file out; it is not a parser bug.
+      return { status: "excluded", reason: "sampled-out", detail: relativePath };
     }
 
     // A code file inside the repository that the walker neither kept, skipped nor

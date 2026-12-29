@@ -1,4 +1,5 @@
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
+import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -30,6 +31,9 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
         />
         <WorkspaceNav />
         <WorkspaceBar />
+        <Link href="/resources" className="shrink-0 font-mono text-[0.65rem] text-fg-muted hover:text-fg" title="Resource usage">
+          resources
+        </Link>
         <div className="ml-auto flex items-center gap-3">
           <ThemeControl initial={theme} />
           <UserButton />

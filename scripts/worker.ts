@@ -33,7 +33,8 @@ import { parseSelection, selectFiles } from "../lib/parser/index.ts";
 import { SCHEMA_VERSION } from "../lib/parser/types.ts";
 import { indexAnalysis } from "../lib/retrieval/index.ts";
 import { storeResult, storedCoverage } from "../lib/pipeline/store.ts";
-import { downloadArchive, parseRepositoryUrl } from "../lib/pipeline/github.ts";
+import { downloadArchive, estimateRepository, parseRepositoryUrl } from "../lib/pipeline/github.ts";
+import { limitsForEstimate } from "../lib/pipeline/limits.ts";
 import { AlreadyRunningError, claimAnalysis } from "../lib/pipeline/run.ts";
 import { runWikiSectionJob } from "../lib/wiki/job.ts";
 import { runLessonJob } from "../lib/learn/job.ts";
@@ -200,11 +201,24 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
 
   const workdir = await mkdtemp(path.join(tmpdir(), "cartograph-worker-"));
   try {
-    await checkpoint("fetch", `Downloading ${repository.owner}/${repository.name} at ${commitSha.slice(0, 7)}`);
-    await downloadArchive(repository, commitSha, workdir);
+    let estimatedBytes: number | null = null;
+    try {
+      estimatedBytes = (await estimateRepository(repository)).estimatedSizeBytes;
+    } catch {
+      // The estimate is optional; without it the standard limits apply.
+    }
+    const limits = limitsForEstimate(estimatedBytes);
+    await checkpoint("fetch", `Downloading ${repository.owner}/${repository.name} at ${commitSha.slice(0, 7)} (${limits.mode} mode)`);
+    await downloadArchive(repository, commitSha, workdir, { limits });
 
-    await checkpoint("select", "Walking the repository");
-    const selection = selectFiles(workdir);
+    await checkpoint("select", limits.mode === "large" ? "Walking the repository (large mode: bounded sample)" : "Walking the repository");
+    const selection = selectFiles(workdir, {
+      mode: limits.mode,
+      maxFiles: limits.maxFiles,
+      maxCandidateBytes: limits.maxCandidateBytes,
+      maxFileBytes: limits.maxFileBytes,
+      excludedDirs: limits.excludedDirs,
+    });
 
     await checkpoint("parse", `Parsing ${selection.walk.candidates.length.toLocaleString("en-US")} files`);
     const result = await parseSelection(selection);
@@ -230,7 +244,7 @@ async function runParseJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promis
         } as Json,
         schema_version: SCHEMA_VERSION,
         ingestion_state: diff,
-        stage_message: `Mapped ${result.files.length.toLocaleString("en-US")} files and ${result.edges.length.toLocaleString("en-US")} edges`,
+        stage_message: `Mapped ${result.files.length.toLocaleString("en-US")} files and ${result.edges.length.toLocaleString("en-US")} edges${limits.mode === "large" ? " (bounded sample)" : ""}`,
       })
       .eq("id", analysisId)
       .eq("organization_id", job.organizationId);

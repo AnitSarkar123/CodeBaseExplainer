@@ -137,10 +137,21 @@ export async function fetchFileAt({ owner, name }: Repository, sha: string, file
   return Buffer.from(await withTimeout(what, API_TIMEOUT_MS, () => response.arrayBuffer()));
 }
 
+import { ANALYSIS_LIMITS, type AnalysisLimits } from "./limits.ts";
+
+export type ArchiveLimits = Pick<AnalysisLimits, "maxArchiveBytes" | "maxExtractedBytes" | "maxArchiveEntries" | "excludedDirs">;
+
 // Streams the archive straight into the directory, dropping GitHub's
 // "<owner>-<name>-<sha>/" wrapper folder. tar refuses absolute paths and "..",
 // so nothing lands outside it.
-export async function downloadArchive({ owner, name }: Repository, sha: string, directory: string): Promise<number> {
+export async function downloadArchive(
+  { owner, name }: Repository,
+  sha: string,
+  directory: string,
+  options: { limits?: ArchiveLimits } = {},
+): Promise<number> {
+  const limits = options.limits ?? ANALYSIS_LIMITS.standard;
+  const excluded = new Set(limits.excludedDirs.map((dir) => dir.toLowerCase()));
   const what = `Downloading the archive for ${owner}/${name}`;
   // One signal for the request and the body, so the limit is on the whole download.
   const signal = AbortSignal.timeout(ARCHIVE_TIMEOUT_MS);
@@ -151,14 +162,14 @@ export async function downloadArchive({ owner, name }: Repository, sha: string, 
     throw new PipelineError(`Downloading the archive for ${owner}/${name} failed: GitHub answered ${response.status}`);
   }
   const declared = Number(response.headers.get("content-length"));
-  if (declared > MAX_ARCHIVE_BYTES) throw tooLarge(owner, name);
+  if (declared > limits.maxArchiveBytes) throw tooLarge(owner, name);
 
   // content-length isn't always sent, so the limit is enforced on the bytes too.
   let received = 0;
   const limit = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       received += chunk.byteLength;
-      done(received > MAX_ARCHIVE_BYTES ? tooLarge(owner, name) : null, chunk);
+      done(received > limits.maxArchiveBytes ? tooLarge(owner, name) : null, chunk);
     },
   });
   const body = response.body;
@@ -180,14 +191,20 @@ export async function downloadArchive({ owner, name }: Repository, sha: string, 
         const type = "type" in entry ? entry.type : undefined;
         if (type && type !== "File" && type !== "Directory" && type !== "OldFile") return false;
         entryCount++;
-        if (entryCount > MAX_ARCHIVE_ENTRIES) {
-          throw new PipelineError(`${owner}/${name}'s archive has over ${MAX_ARCHIVE_ENTRIES.toLocaleString("en-US")} entries`);
+        if (entryCount > limits.maxArchiveEntries) {
+          throw new PipelineError(`${owner}/${name}'s archive has over ${limits.maxArchiveEntries.toLocaleString("en-US")} entries`);
+        }
+        // Large-repository mode skips vendored / generated trees before they
+        // touch disk, so the extracted-byte budget goes to real source.
+        if (excluded.size > 0) {
+          const parts = entryPath.split("/").slice(1, -1);
+          if (parts.some((part) => excluded.has(part.toLowerCase()))) return false;
         }
         const size = "size" in entry && typeof entry.size === "number" ? entry.size : 0;
         if (type !== "Directory") {
           extractedBytes += size;
-          if (extractedBytes > MAX_EXTRACTED_BYTES) {
-            throw new PipelineError(`${owner}/${name}'s extracted archive is over ${MAX_EXTRACTED_BYTES / 1024 / 1024} MB`);
+          if (extractedBytes > limits.maxExtractedBytes) {
+            throw new PipelineError(`${owner}/${name}'s extracted archive is over ${limits.maxExtractedBytes / 1024 / 1024} MB`);
           }
         }
         return true;
