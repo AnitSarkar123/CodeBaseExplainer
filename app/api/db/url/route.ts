@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, saveUserDatabaseUrl } from "@/lib/db/byo";
 import { poolFor } from "@/lib/db/neon";
 import { applyNeonSchema } from "@/lib/db/schema";
+import { createUserBranch, provisionConfigured } from "@/lib/db/neon-provision";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 // Bring-your-own-database: the signed-in learner can point their data at their
@@ -19,6 +20,7 @@ export async function GET(): Promise<Response> {
   return NextResponse.json({
     ...(await databaseSummary(admin, userId)),
     encryptionConfigured: databaseEncryptionReady(),
+    provisionConfigured: provisionConfigured(),
   });
 }
 
@@ -28,11 +30,24 @@ export async function POST(request: Request): Promise<Response> {
   if (!databaseEncryptionReady()) {
     return NextResponse.json({ error: "AI_KEY_ENCRYPTION_SECRET is not configured on the server." }, { status: 503 });
   }
-  let body: { url?: unknown };
+  let body: { url?: unknown; create?: unknown };
   try {
-    body = (await request.json()) as { url?: unknown };
+    body = (await request.json()) as { url?: unknown; create?: unknown };
   } catch {
     return NextResponse.json({ error: "expected a JSON body" }, { status: 400 });
+  }
+  if (body.create === true) {
+    if (!provisionConfigured()) {
+      return NextResponse.json({ error: "This deployment has no NEON_API_KEY set, so it cannot create databases." }, { status: 503 });
+    }
+    try {
+      const created = await createUserBranch(userId);
+      const admin = createAdminSupabase();
+      await saveUserDatabaseUrl(admin, userId, created.url);
+      return NextResponse.json({ ok: true, tables: created.tables, ...(await databaseSummary(admin, userId)) });
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : "creating the database failed" }, { status: 502 });
+    }
   }
   const url = typeof body.url === "string" ? body.url.trim() : "";
   if (!/^postgres(ql)?:\/\//.test(url) || url.length > 1000) {

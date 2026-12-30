@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type DbStatus = { configured: boolean; host: string | null; updatedAt: string | null; encryptionConfigured?: boolean };
+type DbStatus = { configured: boolean; host: string | null; updatedAt: string | null; encryptionConfigured?: boolean; provisionConfigured?: boolean };
 
 // The "use your own Postgres/Neon database" form. The URL is sent once to the
 // server, which validates it, creates the schema there and encrypts it.
@@ -30,6 +30,27 @@ export function DatabasePanel() {
       cancelled = true;
     };
   }, []);
+
+  async function createOne() {
+    setBusy(true);
+    setMessage("Creating your Neon database…");
+    try {
+      const response = await fetch("/api/db/url", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ create: true }),
+      });
+      const body = (await response.json().catch(() => null)) as { error?: string; tables?: number; host?: string } | null;
+      if (!response.ok) {
+        setMessage(body?.error ?? "Could not create the database.");
+        return;
+      }
+      setMessage(`Created your database (${body?.host ?? ""}, ${body?.tables ?? "?"} tables).`);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function save() {
     setBusy(true);
@@ -96,6 +117,16 @@ export function DatabasePanel() {
           />
         </label>
         <div className="flex gap-2">
+          {status?.provisionConfigured && (
+            <button
+              type="button"
+              onClick={() => void createOne()}
+              disabled={busy}
+              className="rounded border border-accent px-2 py-1 text-fg hover:bg-raised disabled:opacity-40"
+            >
+              Create my database (one click)
+            </button>
+          )}
           <button
             type="button"
             onClick={() => void save()}
