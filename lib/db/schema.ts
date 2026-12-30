@@ -13,7 +13,14 @@ export async function applyNeonSchema(url: string, log: (line: string) => void =
   const pool = new Pool({ connectionString: url, ssl: /localhost|127\.0\.0\.1|sslmode=disable/.test(url) ? false : { rejectUnauthorized: false }, max: 1 });
   const client = await pool.connect();
   try {
-    await client.query(await readFile(path.join(root, "neon", "setup.sql"), "utf8"));
+    // A Supabase database already owns the auth/storage/pgmq objects the Neon
+    // shims replace; there the migrations run as written and the shims are skipped.
+    const supabase = await client.query(
+      "select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'auth' and p.proname = 'jwt'",
+    );
+    const isSupabase = supabase.rows.length > 0;
+    log(isSupabase ? "target looks like Supabase: using its own auth/storage/pgmq" : "target is plain Postgres: installing Neon shims");
+    if (!isSupabase) await client.query(await readFile(path.join(root, "neon", "setup.sql"), "utf8"));
     await client.query("create table if not exists public.neon_migrations (name text primary key, applied_at timestamptz not null default now())");
     await client.query("alter table public.neon_migrations enable row level security");
     const dir = path.join(root, "supabase", "migrations");
@@ -26,7 +33,7 @@ export async function applyNeonSchema(url: string, log: (line: string) => void =
         continue;
       }
       let sql = await readFile(path.join(dir, file), "utf8");
-      sql = sql.replace(/create extension if not exists (pgmq|pg_cron|pg_net|pgvector);?/gi, "-- extension replaced by the Neon shim");
+      if (!isSupabase) sql = sql.replace(/create extension if not exists (pgmq|pg_cron|pg_net|pgvector);?/gi, "-- extension replaced by the Neon shim");
       try {
         await client.query("begin");
         await client.query(sql);
@@ -40,7 +47,7 @@ export async function applyNeonSchema(url: string, log: (line: string) => void =
         return { tables: 0, failed: `${file}: ${message}` };
       }
     }
-    await client.query(await readFile(path.join(root, "neon", "grants.sql"), "utf8"));
+    if (!isSupabase) await client.query(await readFile(path.join(root, "neon", "grants.sql"), "utf8"));
     const count = await client.query<{ count: string }>("select count(*) from information_schema.tables where table_schema = 'public'");
     return { tables: Number(count.rows[0]?.count ?? 0), failed: null };
   } finally {
