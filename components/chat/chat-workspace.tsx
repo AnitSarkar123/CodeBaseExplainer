@@ -132,19 +132,24 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
     return () => window.removeEventListener("keydown", handler);
   }, [streaming]);
 
-  const newSession = useCallback(async () => {
+  const createSession = useCallback(async (): Promise<string | null> => {
     const response = await fetch("/api/chat/sessions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ analysisId }),
     });
-    if (!response.ok) return;
+    if (!response.ok) return null;
     const body = (await response.json()) as { session: SessionRow };
     setSessions((previous) => [body.session, ...previous]);
     setSessionId(body.session.id);
     setMessages([]);
     setActivity([]);
+    return body.session.id;
   }, [analysisId]);
+
+  const newSession = useCallback(async () => {
+    await createSession();
+  }, [createSession]);
 
   function stop() {
     abortRef.current?.abort();
@@ -161,7 +166,17 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
   }
 
   async function send(text: string) {
-    if (!sessionId || text.trim() === "" || streaming) return;
+    if (text.trim() === "" || streaming) return;
+    // Suggested questions and the first message have no conversation yet:
+    // start one, then send into it.
+    let activeSession = sessionId;
+    if (!activeSession) {
+      activeSession = await createSession();
+      if (!activeSession) {
+        setError("could not start a conversation");
+        return;
+      }
+    }
     const message = composeMessage(text);
     setDraft("");
     setStreaming(true);
@@ -176,7 +191,7 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, message }),
+        body: JSON.stringify({ sessionId: activeSession, message }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -212,7 +227,7 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
       setStreaming(false);
       abortRef.current = null;
       // Refresh from the store: the server persisted the exchange.
-      const refreshed = await fetch(`/api/chat/sessions/${sessionId}`);
+      const refreshed = await fetch(`/api/chat/sessions/${activeSession}`);
       if (refreshed.ok) {
         const body = (await refreshed.json()) as { messages: ChatRow[] };
         setMessages(body.messages);
@@ -471,7 +486,7 @@ export function ChatWorkspace({ analysisId }: { analysisId: string }) {
                 Stop (Esc)
               </button>
             ) : (
-              <button type="button" onClick={() => void send(draft)} disabled={draft.trim() === "" || !sessionId} className="rounded border border-accent px-3 py-2 text-xs text-accent hover:bg-raised disabled:opacity-40">
+              <button type="button" onClick={() => void send(draft)} disabled={draft.trim() === ""} className="rounded border border-accent px-3 py-2 text-xs text-accent hover:bg-raised disabled:opacity-40">
                 Send
               </button>
             )}
