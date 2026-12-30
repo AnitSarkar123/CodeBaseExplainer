@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DatabasePanel } from "./database-panel";
 
 type Status = {
   configured: boolean;
@@ -147,6 +148,7 @@ export function SettingsPanel() {
         </div>
         {message && <p className="text-fg-muted">{message}</p>}
       </div>
+      <DatabasePanel />
     </div>
   );
 }

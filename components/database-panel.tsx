@@ -1,0 +1,117 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+
+type DbStatus = { configured: boolean; host: string | null; updatedAt: string | null; encryptionConfigured?: boolean };
+
+// The "use your own Postgres/Neon database" form. The URL is sent once to the
+// server, which validates it, creates the schema there and encrypts it.
+
+export function DatabasePanel() {
+  const [status, setStatus] = useState<DbStatus | null>(null);
+  const [url, setUrl] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const response = await fetch("/api/db/url", { cache: "no-store" });
+    if (response.ok) setStatus((await response.json()) as DbStatus);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const response = await fetch("/api/db/url", { cache: "no-store" });
+      if (cancelled || !response.ok) return;
+      const body = (await response.json()) as DbStatus;
+      if (!cancelled) setStatus(body);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function save() {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/db/url", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const body = (await response.json().catch(() => null)) as { error?: string; tables?: number } | null;
+      if (!response.ok) {
+        setMessage(body?.error ?? "Could not connect.");
+        return;
+      }
+      setUrl("");
+      setMessage(`Connected. Schema ready (${body?.tables ?? "?"} tables). Your analyses now live in your database.`);
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    setBusy(true);
+    await fetch("/api/db/url", { method: "DELETE" });
+    setMessage("Removed. Data will use the app's database again.");
+    await load();
+    setBusy(false);
+  }
+
+  return (
+    <div className="mt-6 border-t border-line pt-4">
+      <h2 className="text-sm font-semibold">Database — use your own Postgres (Neon)</h2>
+      <p className="mt-1 text-fg-muted">
+        Paste a postgres:// connection string. The app creates its schema on that database and stores the URL encrypted.
+      </p>
+
+      {status && (
+        <div className="mt-3 rounded border border-line bg-surface p-3">
+          {status.configured ? (
+            <p>
+              <span className="text-accent">Using your database</span> — <span className="font-mono">{status.host}</span>
+            </p>
+          ) : (
+            <p>Using the app&apos;s default database.</p>
+          )}
+          {status.encryptionConfigured === false && (
+            <p className="mt-1 text-fg-muted">AI_KEY_ENCRYPTION_SECRET must be set on the server before a URL can be stored.</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-3 space-y-2">
+        <label className="block">
+          <span className="font-mono text-fg-muted">Postgres URL</span>
+          <input
+            type="password"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require"
+            autoComplete="off"
+            className="mt-0.5 w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[0.7rem] outline-none focus:border-accent"
+          />
+        </label>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={busy || url.trim() === ""}
+            className="rounded border border-accent px-2 py-1 text-fg hover:bg-raised disabled:opacity-40"
+          >
+            Connect database
+          </button>
+          {status?.configured && (
+            <button type="button" onClick={() => void remove()} disabled={busy} className="rounded border border-line px-2 py-1 hover:bg-raised">
+              Remove database
+            </button>
+          )}
+        </div>
+        {message && <p className="text-fg-muted">{message}</p>}
+      </div>
+    </div>
+  );
+}

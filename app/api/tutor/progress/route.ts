@@ -1,5 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { withUserDatabase } from "@/lib/db/byo";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 
 import { createServerSupabase } from "@/lib/supabase/server";
 import { applyProgressPatch, rowToProgress, type ProgressPatch } from "@/lib/tutor/progress";
@@ -53,6 +55,12 @@ function readPatch(input: unknown): ProgressPatch | null {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const scoped = await auth();
+  if (!scoped.userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return withUserDatabase(createAdminSupabase(), scoped.userId, () => handlePost(request));
+}
+
+async function handlePost(request: Request): Promise<Response> {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 

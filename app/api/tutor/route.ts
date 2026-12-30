@@ -1,10 +1,11 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
+import { withUserDatabase } from "@/lib/db/byo";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 
 import { readOutlineRecord } from "@/lib/course/store";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { withUserAi } from "@/lib/ai/byok";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 import { runTutorAgent } from "@/lib/tutor/agent";
 import { buildLearningPath, recommendPrerequisites } from "@/lib/tutor/path";
 import { rowToProgress } from "@/lib/tutor/progress";
@@ -21,6 +22,12 @@ function isText(value: unknown): value is string {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  const scoped = await auth();
+  if (!scoped.userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return withUserDatabase(createAdminSupabase(), scoped.userId, () => handlePost(request));
+}
+
+async function handlePost(request: Request): Promise<Response> {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 

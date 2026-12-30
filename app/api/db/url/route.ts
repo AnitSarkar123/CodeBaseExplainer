@@ -1,0 +1,62 @@
+import { auth } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
+
+import { clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, saveUserDatabaseUrl } from "@/lib/db/byo";
+import { poolFor } from "@/lib/db/neon";
+import { applyNeonSchema } from "@/lib/db/schema";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+
+// Bring-your-own-database: the signed-in learner can point their data at their
+// own Postgres (Neon) database. The URL is validated, the schema is created on
+// it, then it is stored encrypted. Only the host is ever returned.
+
+export const maxDuration = 60;
+
+export async function GET(): Promise<Response> {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const admin = createAdminSupabase();
+  return NextResponse.json({
+    ...(await databaseSummary(admin, userId)),
+    encryptionConfigured: databaseEncryptionReady(),
+  });
+}
+
+export async function POST(request: Request): Promise<Response> {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!databaseEncryptionReady()) {
+    return NextResponse.json({ error: "AI_KEY_ENCRYPTION_SECRET is not configured on the server." }, { status: 503 });
+  }
+  let body: { url?: unknown };
+  try {
+    body = (await request.json()) as { url?: unknown };
+  } catch {
+    return NextResponse.json({ error: "expected a JSON body" }, { status: 400 });
+  }
+  const url = typeof body.url === "string" ? body.url.trim() : "";
+  if (!/^postgres(ql)?:\/\//.test(url) || url.length > 1000) {
+    return NextResponse.json({ error: "url must be a postgres:// connection string" }, { status: 400 });
+  }
+
+  try {
+    const check = await poolFor(url).query("select 1 as ok");
+    if (check.rows.length === 0) throw new Error("connection returned nothing");
+  } catch (error) {
+    return NextResponse.json({ error: `could not connect: ${error instanceof Error ? error.message : "unknown error"}` }, { status: 400 });
+  }
+
+  const schema = await applyNeonSchema(url);
+  if (schema.failed) return NextResponse.json({ error: `schema setup failed: ${schema.failed}` }, { status: 500 });
+
+  const admin = createAdminSupabase();
+  await saveUserDatabaseUrl(admin, userId, url);
+  return NextResponse.json({ ok: true, tables: schema.tables, ...(await databaseSummary(admin, userId)) });
+}
+
+export async function DELETE(): Promise<Response> {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  await clearUserDatabaseUrl(createAdminSupabase(), userId);
+  return NextResponse.json({ ok: true });
+}

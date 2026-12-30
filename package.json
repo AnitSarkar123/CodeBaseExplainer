@@ -15,16 +15,21 @@
     "map-counts": "node scripts/map-counts.ts",
     "insights": "node scripts/insights.ts",
     "analyze": "node --env-file=.env.local scripts/analyze.ts",
-    "prune": "node --env-file=.env --experimental-strip-types scripts/prune.ts"
+    "prune": "node --env-file=.env --experimental-strip-types scripts/prune.ts",
+    "neon:migrate": "node --env-file=.env --experimental-strip-types scripts/neon-migrate.ts",
+    "neon:smoke": "node --env-file=.env --experimental-strip-types scripts/neon-smoke.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.7",
     "@dagrejs/dagre": "^3.1.1",
+    "@neon/config": "^1.20.2",
+    "@neon/env": "^2.2.3",
     "@supabase/supabase-js": "^2.117.2",
     "@xyflow/react": "^12.12.0",
     "langsmith": "0.10.5",
     "next": "16.3.6",
     "openai": "7.23.0",
+    "pg": "^8.23.1",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "shiki": "^4.8.2",
@@ -36,6 +41,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

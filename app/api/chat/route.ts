@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-
+import { withUserDatabase } from "@/lib/db/byo";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+
 import { enqueueJob } from "@/lib/supabase/queue";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { runAgent, MAX_STEPS } from "@/lib/agent/chat/agent";
@@ -16,6 +17,12 @@ import type { Citation } from "@/lib/agent/chat/types";
 export const maxDuration = 60;
 
 export async function POST(request: Request): Promise<Response> {
+  const scoped = await auth();
+  if (!scoped.userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return withUserDatabase(createAdminSupabase(), scoped.userId, () => handlePost(request));
+}
+
+async function handlePost(request: Request): Promise<Response> {
   const { userId, orgId } = await auth();
   if (!userId || !orgId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
