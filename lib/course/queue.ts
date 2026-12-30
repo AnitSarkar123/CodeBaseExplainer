@@ -58,7 +58,7 @@ function payloadOf(job: ActiveJob): Record<string, unknown> | null {
 
 export type PlanResult = { queued: boolean; alreadyQueued: boolean; msgId: number | null };
 
-export async function planCourseRun(db: Db, analysisId: string, organizationId: string, mode: RunMode): Promise<PlanResult> {
+export async function planCourseRun(db: Db, analysisId: string, organizationId: string, mode: RunMode, userId?: string): Promise<PlanResult> {
   const active = await activeJobs(db, analysisId);
   const outline = active.find((job) => payloadOf(job)?.stage === "outline");
   if (outline) return { queued: false, alreadyQueued: true, msgId: outline.msg_id };
@@ -68,7 +68,7 @@ export async function planCourseRun(db: Db, analysisId: string, organizationId: 
     organizationId,
     "generate_lesson",
     `course-outline:${analysisId}:${randomUUID()}`,
-    { stage: "outline", analysisId, mode },
+    { stage: "outline", analysisId, mode, ...(userId ? { userId } : {}) },
     { analysisId, priority: 2, maxAttempts: 2 },
   );
   return { queued: !result.deduplicated, alreadyQueued: result.deduplicated, msgId: result.msgId };
@@ -80,6 +80,7 @@ export async function enqueueLessonJobs(
   analysisId: string,
   lessonIds: string[],
   force = false,
+  userId?: string,
 ): Promise<{ queued: number; skipped: number }> {
   const active = await activeJobs(db, analysisId);
   const activeLessonIds = new Set(
@@ -97,7 +98,7 @@ export async function enqueueLessonJobs(
       organizationId,
       "generate_lesson",
       `course-lesson:${analysisId}:${lessonId}:${randomUUID()}`,
-      { stage: "lesson", analysisId, lessonId, force },
+      { stage: "lesson", analysisId, lessonId, force, ...(userId ? { userId } : {}) },
       { analysisId, priority: 1, maxAttempts: 2 },
     );
     queued += 1;
@@ -111,7 +112,8 @@ export async function planLessonRun(
   organizationId: string,
   lessonId: string,
   force = true,
+  userId?: string,
 ): Promise<PlanResult> {
-  const result = await enqueueLessonJobs(db, organizationId, analysisId, [lessonId], force);
+  const result = await enqueueLessonJobs(db, organizationId, analysisId, [lessonId], force, userId);
   return { queued: result.queued > 0, alreadyQueued: result.skipped > 0, msgId: null };
 }

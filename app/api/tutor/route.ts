@@ -3,6 +3,8 @@ import { NextResponse } from "next/server";
 
 import { readOutlineRecord } from "@/lib/course/store";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { withUserAi } from "@/lib/ai/byok";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 import { runTutorAgent } from "@/lib/tutor/agent";
 import { buildLearningPath, recommendPrerequisites } from "@/lib/tutor/path";
 import { rowToProgress } from "@/lib/tutor/progress";
@@ -114,16 +116,18 @@ export async function POST(request: Request): Promise<Response> {
     lessonId: lessonId ?? undefined,
   };
 
+  const repository = { owner: analysis.data.projects.repo_owner, name: analysis.data.projects.repo_name };
+  const commitSha = analysis.data.commit_sha ?? "";
   try {
-    const result = await runTutorAgent(db, tutorRequest, {
-      repository: { owner: analysis.data.projects.repo_owner, name: analysis.data.projects.repo_name },
-      commitSha: analysis.data.commit_sha ?? "",
+    const result = await withUserAi(createAdminSupabase(), userId, () => runTutorAgent(db, tutorRequest, {
+      repository,
+      commitSha,
       level,
       weakConcepts: progress.weakConcepts,
       lessonOutline: outline
         ? outline.outline.modules.flatMap((chapter) => chapter.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, subject: lesson.subject })))
         : undefined,
-    });
+    }));
     return NextResponse.json({ result });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "the tutor could not answer" }, { status: 502 });

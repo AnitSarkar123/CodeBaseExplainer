@@ -11,6 +11,7 @@
 
 import type { AiConfig, ModelConfig, ProviderCapabilities, ProviderConfig } from "./config.ts";
 import { getActiveProvider, getModelConfig, loadAiConfig, setAiConfig, validateAiConfig } from "./config.ts";
+import { aiScope } from "./scope.ts";
 import { readEnvTrimmed } from "./env.ts";
 
 // ============================================================================
@@ -911,6 +912,16 @@ let clientInstance: AiClient | null = null;
 
 /** Get or create the AI client. The only place a client is constructed. */
 export function getAiClient(config?: AiConfig): AiClient {
+  // A per-request scope (BYOK) outranks the process-wide singleton.
+  const scope = aiScope.getStore();
+  if (scope) {
+    if (!scope.client) {
+      const scoped = config ?? scope.config;
+      validateAiConfig(scoped);
+      scope.client = createAiClient(scoped);
+    }
+    return scope.client;
+  }
   if (clientInstance) return clientInstance;
   const resolved = config ?? loadAiConfig();
   validateAiConfig(resolved);

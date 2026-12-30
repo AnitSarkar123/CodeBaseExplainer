@@ -17,8 +17,8 @@ import { readLessonRecords, readOutlineRecord, saveLessonResult, saveOutline, sy
 type Db = SupabaseClient<Database>;
 
 export type CourseJobPayload =
-  | { stage: "outline"; analysisId: string; mode: RunMode }
-  | { stage: "lesson"; analysisId: string; lessonId: string; force: boolean };
+  | { stage: "outline"; analysisId: string; mode: RunMode; userId?: string }
+  | { stage: "lesson"; analysisId: string; lessonId: string; force: boolean; userId?: string };
 
 export function isCourseJobPayload(payload: Json): payload is Json & CourseJobPayload {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return false;
@@ -33,10 +33,10 @@ function readPayload(payload: Json): CourseJobPayload {
   if (value.stage === "outline") {
     const mode = value.mode;
     if (mode !== "standard" && mode !== "deep" && mode !== "exhaustive") throw new Error(`unknown course mode "${String(mode)}"`);
-    return { stage: "outline", analysisId, mode };
+    return { stage: "outline", analysisId, mode, userId: typeof value.userId === "string" ? value.userId : undefined };
   }
   if (typeof value.lessonId !== "string") throw new Error("lesson payload is missing lessonId");
-  return { stage: "lesson", analysisId, lessonId: value.lessonId, force: value.force === true };
+  return { stage: "lesson", analysisId, lessonId: value.lessonId, force: value.force === true, userId: typeof value.userId === "string" ? value.userId : undefined };
 }
 
 async function assertAlive(db: Db, msgId: number, signal: AbortSignal): Promise<void> {
@@ -99,7 +99,7 @@ async function runOutlineStage(
   }
   const intended = planned.slice(0, MODE_LESSON_CAP[payload.mode]);
   await syncLessonPlan(db, payload.analysisId, structure.organizationId, intended);
-  const queued = await enqueueLessonJobs(db, structure.organizationId, payload.analysisId, intended.map((lesson) => lesson.lessonId));
+  const queued = await enqueueLessonJobs(db, structure.organizationId, payload.analysisId, intended.map((lesson) => lesson.lessonId), false, payload.userId);
 
   return {
     stage: "outline",
@@ -178,7 +178,7 @@ async function runLessonStage(
         structure.organizationId,
         "verify_citations",
         `verify:lesson:${payload.analysisId}:${payload.lessonId}:${Date.now()}`,
-        { analysisId: payload.analysisId, kind: "lesson", ref: payload.lessonId, mode: "deep" },
+        { analysisId: payload.analysisId, kind: "lesson", ref: payload.lessonId, mode: "deep", ...(payload.userId ? { userId: payload.userId } : {}) },
         { analysisId: payload.analysisId, maxAttempts: 1 },
       );
     } catch {

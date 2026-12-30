@@ -110,11 +110,11 @@ export async function POST(request: Request): Promise<Response> {
   const admin = createAdminSupabase();
 
   if (typeof body.lessonId === "string" && body.lessonId !== "") {
-    const plan = await planLessonRun(admin, body.analysisId, allowed.data.organization_id, body.lessonId, body.force !== false);
+    const plan = await planLessonRun(admin, body.analysisId, allowed.data.organization_id, body.lessonId, body.force !== false, userId);
     return NextResponse.json({ ok: true, ...plan });
   }
 
   const mode: RunMode = body.mode === undefined ? "deep" : isRunMode(body.mode) ? body.mode : "deep";
-  const plan = await planCourseRun(admin, body.analysisId, allowed.data.organization_id, mode);
+  const plan = await planCourseRun(admin, body.analysisId, allowed.data.organization_id, mode, userId);
   return NextResponse.json({ ok: true, mode, ...plan });
 }

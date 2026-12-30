@@ -22,18 +22,18 @@ import { bumpMetrics, findReusedSection, readSections, upsertSection } from "./s
 
 type Db = SupabaseClient<Database>;
 
-type WikiJobPayload = { analysisId: string; sectionPath: string; mode: WikiMode; force?: boolean };
+type WikiJobPayload = { analysisId: string; sectionPath: string; mode: WikiMode; force?: boolean; userId?: string };
 
 function readPayload(payload: Json): WikiJobPayload {
   if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
     throw new Error("wiki payload is not an object");
   }
-  const { analysisId, sectionPath, mode, force } = payload as Record<string, Json | undefined>;
+  const { analysisId, sectionPath, mode, force, userId } = payload as Record<string, Json | undefined>;
   if (typeof analysisId !== "string" || typeof sectionPath !== "string" || typeof mode !== "string") {
     throw new Error("wiki payload is missing analysisId, sectionPath or mode");
   }
   if (!isWikiMode(mode)) throw new Error(`wiki payload has an unknown mode "${mode}"`);
-  return { analysisId, sectionPath, mode, force: force === true };
+  return { analysisId, sectionPath, mode, force: force === true, userId: typeof userId === "string" ? userId : undefined };
 }
 
 async function assertAlive(db: Db, msgId: number, signal: AbortSignal): Promise<void> {
@@ -177,7 +177,7 @@ export async function runWikiSectionJob(db: Db, job: ClaimedJob, signal: AbortSi
       structure.organizationId,
       "verify_citations",
       `verify:wiki:${payload.analysisId}:${payload.sectionPath}:${Date.now()}`,
-      { analysisId: payload.analysisId, kind: "wiki", ref: payload.sectionPath, mode: payload.mode },
+      { analysisId: payload.analysisId, kind: "wiki", ref: payload.sectionPath, mode: payload.mode, ...(payload.userId ? { userId: payload.userId } : {}) },
       { analysisId: payload.analysisId, maxAttempts: 1 },
     );
   } catch {

@@ -88,6 +88,6 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const admin = createAdminSupabase();
-  const plan = await planLearnRun(admin, body.analysisId, allowed.data.organization_id);
+  const plan = await planLearnRun(admin, body.analysisId, allowed.data.organization_id, userId);
   return NextResponse.json({ ok: true, ...plan });
 }

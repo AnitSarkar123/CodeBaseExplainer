@@ -1194,6 +1194,36 @@ export type Database = {
         }
         Relationships: []
       }
+      user_ai_credentials: {
+        Row: {
+          user_id: string
+          api_key_ciphertext: string
+          key_last4: string | null
+          base_url: string | null
+          model: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          user_id: string
+          api_key_ciphertext: string
+          key_last4?: string | null
+          base_url?: string | null
+          model?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          user_id?: string
+          api_key_ciphertext?: string
+          key_last4?: string | null
+          base_url?: string | null
+          model?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       learn_lessons: {
         Row: {
           id: string

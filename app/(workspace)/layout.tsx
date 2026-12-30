@@ -34,6 +34,9 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
         <Link href="/resources" className="shrink-0 font-mono text-[0.65rem] text-fg-muted hover:text-fg" title="Resource usage">
           resources
         </Link>
+        <Link href="/settings" className="shrink-0 font-mono text-[0.65rem] text-fg-muted hover:text-fg" title="Use your own AI key">
+          settings
+        </Link>
         <div className="ml-auto flex items-center gap-3">
           <ThemeControl initial={theme} />
           <UserButton />

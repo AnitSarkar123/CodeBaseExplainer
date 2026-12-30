@@ -8,6 +8,7 @@
  */
 
 import { readEnvBool, readEnvInt, readEnvTrimmed } from "./env.ts";
+import { aiScope } from "./scope.ts";
 
 export interface ProviderCapabilities {
   /** Whether the provider accepts `response_format: { type: "json_schema" }`. */
@@ -385,7 +386,8 @@ let configInstance: AiConfig | null = null;
 
 /** The configuration loaded at startup, if any. */
 export function getAiConfig(): AiConfig | null {
-  return configInstance;
+  const scoped = aiScope.getStore();
+  return scoped?.config ?? configInstance;
 }
 
 export function setAiConfig(config: AiConfig | null): void {

@@ -100,7 +100,7 @@ export async function POST(request: Request): Promise<Response> {
   const admin = createAdminSupabase();
 
   if (typeof body.sectionPath === "string") {
-    const result = await regenerateSection(admin, body.analysisId, body.sectionPath);
+    const result = await regenerateSection(admin, body.analysisId, body.sectionPath, userId);
     return NextResponse.json({ ok: true, ...result });
   }
 
@@ -109,7 +109,7 @@ export async function POST(request: Request): Promise<Response> {
   if (!isWikiMode(mode)) {
     return NextResponse.json({ error: "mode must be quick, standard, deep or exhaustive" }, { status: 400 });
   }
-  const plan = await planWikiRun(admin, body.analysisId, mode);
+  const plan = await planWikiRun(admin, body.analysisId, mode, userId);
   return NextResponse.json({
     ok: true,
     mode: plan.mode,

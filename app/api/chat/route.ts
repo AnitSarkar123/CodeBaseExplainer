@@ -5,6 +5,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { enqueueJob } from "@/lib/supabase/queue";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { runAgent, MAX_STEPS } from "@/lib/agent/chat/agent";
+import { withUserAi } from "@/lib/ai/byok";
 import { appendMessages, getSession, renameSessionFromMessage } from "@/lib/agent/chat/store";
 import type { Citation } from "@/lib/agent/chat/types";
 
@@ -49,6 +50,7 @@ export async function POST(request: Request): Promise<Response> {
       let citations: Citation[] = [];
       const toolsUsed: string[] = [];
       try {
+        await withUserAi(createAdminSupabase(), userId, async () => {
         for await (const event of runAgent({
           db,
           analysisId: session.analysis_id,
@@ -68,6 +70,7 @@ export async function POST(request: Request): Promise<Response> {
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
           }
         }
+        });
         // The agent run can outlive the 60-second Clerk token that started the
         // request, so the final write uses the server client (membership was
         // already proven by the RLS session read above).

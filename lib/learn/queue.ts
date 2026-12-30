@@ -9,7 +9,7 @@ const ACTIVE = ["queued", "claimed", "running", "checkpointed"] as const;
 
 export type LearnRunPlan = { queued: boolean; alreadyQueued: boolean; msgId: number | null };
 
-export async function planLearnRun(db: Db, analysisId: string, organizationId: string): Promise<LearnRunPlan> {
+export async function planLearnRun(db: Db, analysisId: string, organizationId: string, userId?: string): Promise<LearnRunPlan> {
   const active = await db
     .from("queue_jobs_meta")
     .select("msg_id")
@@ -26,7 +26,7 @@ export async function planLearnRun(db: Db, analysisId: string, organizationId: s
     organizationId,
     "generate_lesson",
     `learn:${analysisId}:${randomUUID()}`,
-    { analysisId },
+    { analysisId, ...(userId ? { userId } : {}) },
     { analysisId, maxAttempts: 3 },
   );
   return { queued: !result.deduplicated, alreadyQueued: result.deduplicated, msgId: result.msgId };

@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminSupabase } from "../lib/supabase/admin.ts";
+import { withUserAi } from "../lib/ai/byok.ts";
 import {
   AbandonedError,
   claimJob,
@@ -146,6 +147,18 @@ async function runJob(db: Db, laneId: string, job: ClaimedJob, signal: AbortSign
 }
 
 async function dispatch(db: Db, job: ClaimedJob, signal: AbortSignal): Promise<Json> {
+  // A job enqueued by a learner with their own key carries the user id; the
+  // whole job then runs against that key instead of the server's.
+  return withUserAi(db, readJobUserId(job.payload), () => dispatchJob(db, job, signal));
+}
+
+function readJobUserId(payload: Json): string | null {
+  if (typeof payload !== "object" || payload === null || Array.isArray(payload)) return null;
+  const value = (payload as Record<string, Json | undefined>).userId;
+  return typeof value === "string" && value !== "" ? value : null;
+}
+
+async function dispatchJob(db: Db, job: ClaimedJob, signal: AbortSignal): Promise<Json> {
   switch (job.jobType) {
     case "parse":
       return runParseJob(db, job, signal);

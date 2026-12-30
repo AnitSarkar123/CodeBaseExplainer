@@ -25,7 +25,7 @@ export type WikiRunPlan = {
   sections: Array<{ sectionPath: string; kind: string; title: string }>;
 };
 
-export async function planWikiRun(db: Db, analysisId: string, mode: WikiMode): Promise<WikiRunPlan> {
+export async function planWikiRun(db: Db, analysisId: string, mode: WikiMode, userId?: string): Promise<WikiRunPlan> {
   const structure = await loadStructure(db, analysisId);
   const plan = planSections(structure, mode);
   const keepPaths = new Set(plan.sections.map((section) => section.sectionPath));
@@ -82,7 +82,7 @@ export async function planWikiRun(db: Db, analysisId: string, mode: WikiMode): P
       structure.organizationId,
       "generate_wiki",
       `wiki-section:${analysisId}:${runKey}:${section.sectionPath}`,
-      { analysisId, sectionPath: section.sectionPath, mode },
+      { analysisId, sectionPath: section.sectionPath, mode, ...(userId ? { userId } : {}) },
       {
         analysisId,
         // Retry budget covers the wait for subsystem sections plus transient
@@ -111,7 +111,7 @@ export async function planWikiRun(db: Db, analysisId: string, mode: WikiMode): P
  * already wrote it. Diagrams are recomputed in place — they never had a model
  * call to repeat.
  */
-export async function regenerateSection(db: Db, analysisId: string, sectionPath: string): Promise<{ kind: string; requeued: boolean }> {
+export async function regenerateSection(db: Db, analysisId: string, sectionPath: string, userId?: string): Promise<{ kind: string; requeued: boolean }> {
   const structure = await loadStructure(db, analysisId);
   const metrics = await readMetrics(db, analysisId);
   const mode: WikiMode = (metrics?.mode as WikiMode | undefined) ?? "standard";
@@ -158,7 +158,7 @@ export async function regenerateSection(db: Db, analysisId: string, sectionPath:
     `wiki-section:${analysisId}:${sectionPath}:${randomUUID()}`,
     // force: an explicit regeneration is a request for a fresh model pass,
     // not for the cache answer the last run already produced.
-    { analysisId, sectionPath, mode, force: true },
+    { analysisId, sectionPath, mode, force: true, ...(userId ? { userId } : {}) },
     { analysisId, maxAttempts: section.kind === "synthesis" ? 10 : 5 },
   );
   return { kind: section.kind, requeued: true };
