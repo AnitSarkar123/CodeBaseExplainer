@@ -25,7 +25,6 @@ clearInterval(timer);
 const after = process.memoryUsage();
 peakRss = Math.max(peakRss, after.rss);
 
-const unresolved = result.edges.filter((edge) => edge.resolutionStatus === "unresolved").length;
 console.log(JSON.stringify({
   repository: path.basename(path.resolve(root)),
   mode: large ? "large" : "standard",
@@ -36,7 +35,6 @@ console.log(JSON.stringify({
   parsedFiles: result.files.length,
   skippedFiles: result.coverage.files.skipped,
   edges: result.edges.length,
-  unresolvedEdges: unresolved,
   complete: result.coverage.sampling?.complete ?? true,
   omittedFiles: result.coverage.sampling?.omittedFiles ?? 0,
   msPerFile: result.files.length > 0 ? Math.round((elapsed / result.files.length) * 10) / 10 : 0,

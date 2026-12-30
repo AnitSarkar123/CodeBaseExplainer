@@ -40,9 +40,9 @@ export async function POST(request: Request): Promise<Response> {
     if (!provisionConfigured()) {
       return NextResponse.json({ error: "This deployment has no NEON_API_KEY set, so it cannot create databases." }, { status: 503 });
     }
+    const admin = createAdminSupabase();
     try {
       const created = await createUserBranch(userId);
-      const admin = createAdminSupabase();
       await saveUserDatabaseUrl(admin, userId, created.url);
       return NextResponse.json({ ok: true, tables: created.tables, ...(await databaseSummary(admin, userId)) });
     } catch (error) {

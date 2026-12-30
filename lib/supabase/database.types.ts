@@ -1194,6 +1194,12 @@ export type Database = {
         }
         Relationships: []
       }
+      user_neon_keys: {
+        Row: { user_id: string; api_key_ciphertext: string; key_last4: string | null; created_at: string; updated_at: string }
+        Insert: { user_id: string; api_key_ciphertext: string; key_last4?: string | null; created_at?: string; updated_at?: string }
+        Update: { user_id?: string; api_key_ciphertext?: string; key_last4?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
       user_database_urls: {
         Row: { user_id: string; url_ciphertext: string; url_last4: string | null; created_at: string; updated_at: string }
         Insert: { user_id: string; url_ciphertext: string; url_last4?: string | null; created_at?: string; updated_at?: string }

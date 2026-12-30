@@ -118,23 +118,47 @@ export function DatabasePanel() {
         </label>
         <div className="flex gap-2">
           {status?.provisionConfigured && (
+            <span className="group relative inline-block">
+              <button
+                type="button"
+                onClick={() => void createOne()}
+                disabled={busy}
+                title="One click: creates a new Neon branch in the app's own project, just for your account. Nothing to paste."
+                aria-describedby="create-tip"
+                className="rounded border border-accent px-2 py-1 text-fg hover:bg-raised disabled:opacity-40"
+              >
+                Use the app&apos;s Neon (one click)
+              </button>
+              <span
+                id="create-tip"
+                role="tooltip"
+                className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 hidden w-64 rounded border border-line bg-raised p-2 text-[0.65rem] text-fg-muted shadow group-hover:block group-focus-within:block"
+              >
+                Creates a brand-new Neon branch in the app&apos;s own project exclusively for your account
+                — the tables are made for you and the branch becomes your database. No URL to paste.
+              </span>
+            </span>
+          )}
+          <span className="group relative inline-block">
             <button
               type="button"
-              onClick={() => void createOne()}
-              disabled={busy}
+              onClick={() => void save()}
+              disabled={busy || url.trim() === ""}
+              title="Connects a database you already have: paste its postgres:// URL and the app creates its tables there."
+              aria-describedby="connect-tip"
               className="rounded border border-accent px-2 py-1 text-fg hover:bg-raised disabled:opacity-40"
             >
-              Create my database (one click)
+              Connect database
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={busy || url.trim() === ""}
-            className="rounded border border-accent px-2 py-1 text-fg hover:bg-raised disabled:opacity-40"
-          >
-            Connect database
-          </button>
+            <span
+              id="connect-tip"
+              role="tooltip"
+              className="pointer-events-none absolute bottom-full left-0 z-10 mb-1 hidden w-64 rounded border border-line bg-raised p-2 text-[0.65rem] text-fg-muted shadow group-hover:block group-focus-within:block"
+            >
+              Use a database you already have (your own Neon project, Supabase, any Postgres). Paste its
+              postgres:// URL above; the app connects to it and creates its tables inside it.
+            </span>
+          </span>
           {status?.configured && (
             <button type="button" onClick={() => void remove()} disabled={busy} className="rounded border border-line px-2 py-1 hover:bg-raised">
               Remove database
