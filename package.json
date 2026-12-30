@@ -14,7 +14,8 @@
     "parse": "node scripts/parse.ts",
     "map-counts": "node scripts/map-counts.ts",
     "insights": "node scripts/insights.ts",
-    "analyze": "node --env-file=.env.local scripts/analyze.ts"
+    "analyze": "node --env-file=.env.local scripts/analyze.ts",
+    "prune": "node --env-file=.env --experimental-strip-types scripts/prune.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.7",

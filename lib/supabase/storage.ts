@@ -1,3 +1,4 @@
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database.types";
 
@@ -45,8 +46,29 @@ export async function uploadArtifact(
   db: Db,
   input: UploadArtifactInput,
 ): Promise<ArtifactRow> {
-  const body =
+  const raw =
     typeof input.content === "string" ? new TextEncoder().encode(input.content) : input.content;
+  // Text artifacts compress well; gzip only when it actually wins (>512 B).
+  const textLike =
+    typeof input.content === "string" ||
+    /^(text\/|application\/(json|markdown|xml|x-mermaid|javascript))/i.test(input.mimeType);
+  let body = raw;
+  let compressed = false;
+  if (textLike && raw.byteLength >= 512) {
+    const zipped = gzipSync(raw);
+    if (zipped.byteLength < raw.byteLength) {
+      body = new Uint8Array(zipped);
+      compressed = true;
+    }
+  }
+  const metadata =
+    input.metadata === undefined || input.metadata === null
+      ? compressed
+        ? { encoding: "gzip" }
+        : null
+      : compressed && typeof input.metadata === "object" && !Array.isArray(input.metadata)
+        ? { ...(input.metadata as Record<string, Json>), encoding: "gzip" }
+        : input.metadata;
   const path = objectPath(input.organizationId, input.analysisId, input.fileName);
 
   const { error: uploadError } = await db.storage.from(input.bucket).upload(path, body, {
@@ -65,7 +87,7 @@ export async function uploadArtifact(
         path,
         mime_type: input.mimeType,
         size_bytes: body.byteLength,
-        metadata: input.metadata ?? null,
+        metadata,
       },
       { onConflict: "organization_id,bucket,path" },
     )
@@ -87,7 +109,16 @@ export async function downloadArtifact(
 ): Promise<Uint8Array> {
   const { data, error } = await db.storage.from(bucket).download(path);
   if (error) fail("storage download", error.message);
-  return new Uint8Array(await data.arrayBuffer());
+  const bytes = new Uint8Array(await data.arrayBuffer());
+  // Transparent gzip decoding: gzip streams start with 0x1f 0x8b.
+  if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+    try {
+      return new Uint8Array(gunzipSync(bytes));
+    } catch {
+      return bytes;
+    }
+  }
+  return bytes;
 }
 
 /**
