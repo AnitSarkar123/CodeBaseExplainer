@@ -8,11 +8,11 @@ import { allSubsystems, type Structure, type StructureFile } from "../wiki/selec
 // files — and nothing else. Every node and edge a lesson draws is checked
 // against this data before it is stored.
 
-const HOTSPOT_CAP = 30;
-const CONNECTION_CAP = 60;
-const SUBSYSTEM_CAP = 40;
-const SYMBOLS_PER_FILE = 8;
-const SYMBOL_FILE_CAP = 16;
+const HOTSPOT_CAP = 80;
+const CONNECTION_CAP = 160;
+const SUBSYSTEM_CAP = 80;
+const SYMBOLS_PER_FILE = 16;
+const SYMBOL_FILE_CAP = 40;
 
 export type LearnEvidence = {
   repository: { owner: string; name: string };

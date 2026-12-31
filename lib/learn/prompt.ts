@@ -7,7 +7,7 @@ import { LEARN_NODE_KINDS } from "./types.ts";
 
 export const LEARN_SYSTEM = `You design short visual lessons that explain a real codebase from its parser-verified structure.
 
-You are given the repository's stored structure: subsystem directories, the most imported files, the import counts between subsystems, and the named symbols in the hotspot files. Design 2 to 3 lessons from that evidence alone.
+You are given the repository's stored structure: subsystem directories, the most imported files, the import counts between subsystems, and the named symbols in the hotspot files. Cover the whole repository: design as many lessons as the evidence supports, up to 8, one for each distinct subsystem or real path through the code. Use the repository's subsystem list so no area is left out.
 
 Each lesson explains one real path through the repository:
 - nodes: 4 to 7 components. Each node lists in "paths" one or more entries copied exactly from the evidence's "components" (subsystem directories or file paths). Give each a short label, a kind from the allowed list, and a one-sentence detail that says what it does, grounded in the evidence.

@@ -13,7 +13,7 @@ import { LEARN_NODE_KINDS, type LearnEdge, type LearnLesson, type LearnNodeKind,
 // symbol is checked against that same stored data before anything is saved.
 // Code snippets are fetched from the analyzed commit and hash-verified.
 
-const MAX_LESSONS = 3;
+const MAX_LESSONS = 8;
 const MAX_CODE_LINES = 1200;
 const MAX_TOKENS = 8_000;
 const FALLBACK_LINES = 45;
@@ -145,7 +145,7 @@ export async function generateLessons(db: Db, analysisId: string, signal?: Abort
       { role: "user", content: learnMessage(evidence) },
     ],
     responseFormat: { type: "json_schema", json_schema: LEARN_SCHEMA },
-    maxTokens: MAX_TOKENS,
+    maxTokens: 16000,
   });
   const content = response.choices[0]?.message.content?.trim() ?? "";
   if (content === "") throw new Error(`${model} returned no lessons`);
