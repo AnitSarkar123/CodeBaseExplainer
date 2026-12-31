@@ -215,7 +215,7 @@ function providerDefaults(): Record<string, ProviderConfig> {
       verifyModel: "deepseek-v4-lite",
       contextWindowBudget: 100_000,
       maxOutputTokens: 8_192,
-      requestTimeoutMs: 60_000,
+      requestTimeoutMs: 240_000,
       maxConcurrentRequests: 10,
       requestsPerMinute: 300,
       tokensPerMinute: 1_000_000,
