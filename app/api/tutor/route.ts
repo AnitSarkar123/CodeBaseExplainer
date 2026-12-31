@@ -1,4 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
+import type { Json } from "@/lib/supabase/database.types";
 import { NextResponse } from "next/server";
 import { withUserDatabase } from "@/lib/db/byo";
 import { createAdminSupabase } from "@/lib/supabase/admin";
@@ -54,7 +55,7 @@ async function handlePost(request: Request): Promise<Response> {
   const db = await createServerSupabase();
   const analysis = await db
     .from("analyses")
-    .select("id, commit_sha, projects(repo_owner, repo_name)")
+    .select("id, commit_sha, organization_id, projects(repo_owner, repo_name)")
     .eq("id", analysisId)
     .maybeSingle();
   if (analysis.error) return NextResponse.json({ error: "reading the analysis failed" }, { status: 500 });
@@ -99,6 +100,25 @@ async function handlePost(request: Request): Promise<Response> {
   }
 
   const lessonId = typeof body.lessonId === "string" ? body.lessonId : context?.lessonId ?? null;
+  const organizationId = typeof analysis.data.organization_id === "string" ? analysis.data.organization_id : null;
+
+  // Each answer is remembered on the learner's progress row: a session timeout
+  // or a fresh sign-in must still show what the tutor produced.
+  const respond = async <T,>(result: T): Promise<Response> => {
+    if (organizationId) {
+      await db.from("tutor_progress").upsert(
+        {
+          organization_id: organizationId,
+          user_id: userId,
+          analysis_id: analysisId,
+          last_result: result as Json,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: "analysis_id,user_id" },
+      );
+    }
+    return respond(result);
+  };
 
   if (task === "path" || task === "prerequisites") {
     if (!outline) {
@@ -106,10 +126,10 @@ async function handlePost(request: Request): Promise<Response> {
         task === "path"
           ? { kind: "path" as const, steps: [], weakConcepts: progress.weakConcepts }
           : { kind: "prerequisites" as const, missing: progress.weakConcepts.map((concept) => ({ concept, reason: "Seen in recent quiz results." })), sources: [] };
-      return NextResponse.json({ result });
+      return respond(result);
     }
     const result = task === "path" ? buildLearningPath(outline.outline, progress) : recommendPrerequisites(outline.outline, progress, lessonId);
-    return NextResponse.json({ result });
+    return respond(result);
   }
 
   const tutorRequest: TutorRequest = {
@@ -135,7 +155,7 @@ async function handlePost(request: Request): Promise<Response> {
         ? outline.outline.modules.flatMap((chapter) => chapter.lessons.map((lesson) => ({ id: lesson.id, title: lesson.title, subject: lesson.subject })))
         : undefined,
     }));
-    return NextResponse.json({ result });
+    return respond(result);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "the tutor could not answer" }, { status: 502 });
   }

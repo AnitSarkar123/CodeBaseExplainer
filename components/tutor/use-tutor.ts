@@ -33,8 +33,10 @@ export function useTutor(analysisId: string | undefined) {
       try {
         const response = await fetch(`/api/tutor/progress?analysisId=${encodeURIComponent(analysisId)}`, { cache: "no-store" });
         if (!cancelled && response.ok) {
-          const body = (await response.json()) as { progress?: typeof progress };
+          const body = (await response.json()) as { progress?: typeof progress; lastResult?: TutorResult | null };
           if (body.progress) setProgress(body.progress);
+          // The answer the tutor produced before a timeout or sign-out.
+          if (body.lastResult) setResult(body.lastResult);
         }
       } catch {
         // Progress is additive; a failed read just leaves the defaults.

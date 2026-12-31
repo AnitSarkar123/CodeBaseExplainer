@@ -21,12 +21,12 @@ export async function GET(request: Request): Promise<Response> {
   const db = await createServerSupabase();
   const row = await db
     .from("tutor_progress")
-    .select("level, completed_lessons, bookmarks, quiz_results, weak_concepts, updated_at")
+    .select("level, completed_lessons, bookmarks, quiz_results, weak_concepts, last_result, updated_at")
     .eq("analysis_id", analysisId)
     .eq("user_id", userId)
     .maybeSingle();
   if (row.error) return NextResponse.json({ error: "reading progress failed" }, { status: 500 });
-  return NextResponse.json({ progress: rowToProgress(row.data ?? null) });
+  return NextResponse.json({ progress: rowToProgress(row.data ?? null), lastResult: row.data?.last_result ?? null });
 }
 
 function readPatch(input: unknown): ProgressPatch | null {

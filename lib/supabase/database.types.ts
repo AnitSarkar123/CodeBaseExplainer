@@ -1118,6 +1118,7 @@ export type Database = {
           bookmarks: string[]
           quiz_results: Json
           weak_concepts: string[]
+          last_result?: Json | null
           updated_at: string
         }
         Insert: {
@@ -1130,6 +1131,7 @@ export type Database = {
           bookmarks?: string[]
           quiz_results?: Json
           weak_concepts?: string[]
+          last_result?: Json | null
           updated_at?: string
         }
         Update: {
@@ -1142,6 +1144,7 @@ export type Database = {
           bookmarks?: string[]
           quiz_results?: Json
           weak_concepts?: string[]
+          last_result?: Json | null
           updated_at?: string
         }
         Relationships: []
