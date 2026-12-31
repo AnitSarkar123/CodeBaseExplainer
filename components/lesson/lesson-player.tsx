@@ -153,7 +153,9 @@ export function LessonPlayer({
 
   // Playback: one rAF loop advances the clock; the engine recomputes the frame.
   useEffect(() => {
-    if (!playing || reducedMotion) return;
+    // The OS "reduce motion" preference does not gate a play the user asked
+    // for — only the ambient animation. Play must always advance the clock.
+    if (!playing) return;
     let raf = 0;
     let last = performance.now();
     const tick = (now: number) => {
