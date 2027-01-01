@@ -11,7 +11,8 @@ import type { Database, Json } from "../supabase/database.types.ts";
 import { MODE_CONFIGS, isWikiMode, type WikiMode } from "./modes.ts";
 import { generateSection } from "./generate.ts";
 import { buildBundle, contentHash, loadStructure } from "./evidence.ts";
-import { planSections } from "./select.ts";
+import { allSubsystems, planSections } from "./select.ts";
+import { diagramBody, validateDiagram } from "./diagrams.ts";
 import type { FailedClaim } from "./verify.ts";
 import { verifySection } from "./verify.ts";
 import { bumpMetrics, findReusedSection, readSections, upsertSection } from "./store.ts";
@@ -148,12 +149,18 @@ export async function runWikiSectionJob(db: Db, job: ClaimedJob, signal: AbortSi
     }
   }
 
+  // Every model-written page carries one diagram from the stored graph, the
+  // way a generated wiki illustrates each page. It is assembled from parsed
+  // facts and validated; when no diagram fits the evidence, the page stays as
+  // it is rather than showing an empty picture.
+  const illustrated = withDiagram(body, section.template, structure);
+
   await checkpoint(db, job.msgId, signal, "store", `Storing ${payload.sectionPath}`);
   await upsertSection(db, { id: payload.analysisId, organizationId: structure.organizationId }, {
     sectionPath: payload.sectionPath,
     kind: section.kind,
     title: section.title,
-    body,
+    body: illustrated,
     model: written.model,
     contentHash: hash,
     citations: written.citations,
@@ -233,4 +240,40 @@ function annotate(body: string, failed: FailedClaim[]): string {
     ...failed.map((claim) => `> - "${claim.claim}" — ${claim.reason}`),
   ];
   return `${body}\n${lines.join("\n")}`;
+}
+
+type Structure = Parameters<typeof planSections>[0];
+
+const DIAGRAM_FOR_TEMPLATE: Record<string, string> = {
+  overview: "diagram-architecture",
+  stack: "diagram-architecture",
+  structure: "diagram-architecture",
+  architecture: "diagram-architecture",
+  modules: "diagram-architecture",
+  patterns: "diagram-architecture",
+  "data-structures": "diagram-architecture",
+  extension: "diagram-architecture",
+  contributing: "diagram-architecture",
+  flows: "diagram-sequence",
+  "entry-points": "diagram-sequence",
+  endpoints: "diagram-sequence",
+  "classes-functions": "diagram-sequence",
+};
+
+/** One diagram per page, chosen for the template and falling back through the
+ *  other generators; a diagram that fails the fact check is left out. */
+function withDiagram(body: string, template: string, structure: Structure): string {
+  const order = Array.from(
+    new Set([DIAGRAM_FOR_TEMPLATE[template] ?? "diagram-architecture", "diagram-architecture", "diagram-data-flow", "diagram-sequence"]),
+  );
+  const subsystems = allSubsystems(structure);
+  for (const candidate of order) {
+    try {
+      const diagram = diagramBody(candidate, structure, subsystems);
+      if (validateDiagram(candidate, diagram, structure, subsystems).length === 0) return `${body}\n\n${diagram}`;
+    } catch {
+      // this generator has nothing for this structure — try the next one
+    }
+  }
+  return body;
 }

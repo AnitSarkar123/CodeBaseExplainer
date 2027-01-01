@@ -1,5 +1,6 @@
 import { MODEL_ROLES } from "../roles.ts";
 import type { EdgeKind } from "../parser/types.ts";
+import type { JsonSchema } from "./client.ts";
 
 // What each task hands the model, and the words it's handed in. Everything a
 // prompt mentions is in these inputs, and every path in them came from the
@@ -374,7 +375,46 @@ Writing rules:
 - Never mention a file, symbol, route or connection that is not in the bundle. An edge exists only if the bundle lists it.
 - Output markdown: headings (##, ###), inline code in backticks, bullet lists starting "- ", numbered lists, bold with **double asterisks**, and tables. No links. No code blocks, and no mermaid: diagrams are generated separately from the stored graph and inserted by the reader.
 
+If the user message carries a "Page outline", use exactly those "##" headings, in that order, and put the listed topic under each; do not add a heading the outline does not list.
+
 Answer with the page body only, no preamble.`;
+
+// Step one of a wiki page: the headings and what belongs under each, before
+// any prose. Two calls give a page a DeepWiki-like shape without letting one
+// long generation drift into a flat wall of text.
+export const WIKI_OUTLINE_SYSTEM = `You plan the structure of one page of a generated code wiki. You are given an evidence bundle and nothing else.
+
+Answer with JSON only: 2 to 5 headings, in reading order, from what this part is and where it sits, through how it is put together and how it behaves, to the concrete details (files, symbols, routes) a reader would look up.
+
+Rules:
+- Each heading is two to six words, concrete, and names things the bundle actually contains (a subsystem, a symbol, a route). Never "Introduction", "Overview", "Conclusion" or "Summary".
+- Each topic is one sentence saying what belongs under that heading, naming the evidence it will use.
+- Do not plan a heading the bundle has no evidence for. No file, symbol, route or connection that is not in the bundle.
+`;
+
+export const WIKI_OUTLINE_SCHEMA: JsonSchema = {
+  name: "wiki_outline",
+  strict: true,
+  schema: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      headings: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            heading: { type: "string" },
+            topic: { type: "string" },
+          },
+          required: ["heading", "topic"],
+        },
+      },
+    },
+    required: ["headings"],
+  },
+};
 
 const TEMPLATE_FOCUS: Record<string, string> = {
   overview: "What this repository is for, read off its entry points and structure. Open with the plain answer, then group the top-level parts into a bullet list. Name the primary language constructs the structure shows.",
