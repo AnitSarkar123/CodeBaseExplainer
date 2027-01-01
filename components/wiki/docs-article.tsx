@@ -147,7 +147,7 @@ export function DocsArticle({
 
   return (
     <div className="flex min-h-0 flex-1">
-      <article className="mx-auto min-w-0 max-w-3xl flex-1 p-4">
+      <article className="mx-auto min-w-0 w-full max-w-3xl flex-1 px-6 py-6">
         <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 font-mono text-[0.6875rem] text-fg-muted">
           <span>Wiki</span>
           <span>/</span>
@@ -156,8 +156,8 @@ export function DocsArticle({
           <span className="text-fg">{section.title}</span>
         </nav>
 
-        <div className="mb-1 flex items-baseline gap-2">
-          <h2 className="text-base font-semibold">{section.title}</h2>
+        <div className="mb-2 flex items-baseline gap-2 border-b border-line pb-2">
+          <h1 className="text-xl font-semibold tracking-tight">{section.title}</h1>
           <span className={`font-mono text-[0.6875rem] ${badge.className}`} title={`Verification: ${section.verification_status}`}>
             {badge.mark} {badge.label}
           </span>
