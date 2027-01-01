@@ -102,7 +102,7 @@ export function DocsArticle({
   if (pending) {
     const failed = job?.state === "failed";
     return (
-      <article className="mx-auto max-w-3xl p-4">
+      <article className="mx-auto max-w-3xl overflow-y-auto p-4">
         <p className="text-sm text-fg-muted" aria-live="polite">
           <span className="font-mono">{pending.title}</span> —{" "}
           {failed ? (
@@ -129,7 +129,7 @@ export function DocsArticle({
 
   if (!section) {
     return (
-      <article className="mx-auto max-w-3xl p-4">
+      <article className="mx-auto max-w-3xl overflow-y-auto p-4">
         <p className="text-sm text-fg-muted">Select a section from the sidebar.</p>
       </article>
     );
@@ -146,8 +146,8 @@ export function DocsArticle({
       : null;
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <article className="mx-auto min-w-0 w-full max-w-3xl flex-1 px-6 py-6">
+    <div className="flex min-h-0 flex-1 overflow-hidden">
+      <article className="mx-auto min-h-0 min-w-0 w-full max-w-3xl flex-1 overflow-y-auto px-6 py-6">
         <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 font-mono text-[0.6875rem] text-fg-muted">
           <span>Wiki</span>
           <span>/</span>
@@ -268,7 +268,7 @@ export function DocsArticle({
       </article>
 
       {headings.length >= 3 && !visual && !isDiagram && (
-        <nav aria-label="On this page" className="w-48 shrink-0 overflow-y-auto border-l border-line p-3 max-xl:hidden">
+        <nav aria-label="On this page" className="h-full min-h-0 w-48 shrink-0 self-stretch overflow-y-auto border-l border-line p-3 max-xl:hidden">
           <p className="mb-1 font-mono text-[0.625rem] uppercase tracking-wider text-fg-muted">On this page</p>
           <ul className="space-y-0.5">
             {headings.map((heading) => (
