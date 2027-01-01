@@ -157,7 +157,7 @@ export function DocsSidebar({
           if (entries.length === 0) return null;
           return (
             <div key={chapter.id}>
-              <p className="px-3 pb-0.5 pt-2 font-mono text-[0.625rem] uppercase tracking-wider text-fg-muted">{chapter.label}</p>
+              <p className="px-3 pb-1 pt-3 font-mono text-[0.625rem] uppercase tracking-wider text-fg-muted">{chapter.label}</p>
               {entries.map((entry) => {
                 const row = storedByPath.get(entry.path);
                 const snippet = query && row ? firstMatchingLine(row.body, query) : null;
@@ -168,7 +168,7 @@ export function DocsSidebar({
                     key={entry.path}
                     type="button"
                     onClick={() => onSelect(entry.path)}
-                    className={`block w-full px-3 py-1 text-left hover:bg-raised ${selectedPath === entry.path ? "bg-raised" : ""}`}
+                    className={`block w-full border-l-2 px-3 py-1 text-left hover:bg-raised ${selectedPath === entry.path ? "border-accent bg-raised" : "border-transparent"}`}
                   >
                     <span className="flex items-baseline gap-1.5">
                       <span className="w-2 shrink-0 text-center font-mono text-[0.6875rem]">
