@@ -15,8 +15,10 @@ export async function applyNeonSchema(url: string, log: (line: string) => void =
   try {
     // A Supabase database already owns the auth/storage/pgmq objects the Neon
     // shims replace; there the migrations run as written and the shims are skipped.
+    // Supabase always has auth.users; the Neon shim only defines auth.jwt(),
+    // so auth.jwt() alone would misread a shimmed Neon database as Supabase.
     const supabase = await client.query(
-      "select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'auth' and p.proname = 'jwt'",
+      "select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'auth' and c.relname = 'users'",
     );
     const isSupabase = supabase.rows.length > 0;
     log(isSupabase ? "target looks like Supabase: using its own auth/storage/pgmq" : "target is plain Postgres: installing Neon shims");
