@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { clearUserCredential, credentialSummary, encryptionConfigured, saveUserCredential } from "@/lib/ai/byok";
 import { readEnvTrimmed } from "@/lib/ai/env";
+import { checkPublicHost } from "@/lib/net/guard";
 
 // Bring-your-own-key settings for one signed-in learner. The key is encrypted
 // before it is stored and is never returned — only the last four characters.
@@ -37,8 +38,18 @@ export async function POST(request: Request): Promise<Response> {
   const apiKey = typeof body.apiKey === "string" ? body.apiKey.trim() : "";
   if (apiKey === "" || apiKey.length > 300) return NextResponse.json({ error: "apiKey is required" }, { status: 400 });
   const baseUrl = typeof body.baseUrl === "string" && body.baseUrl.trim() !== "" ? body.baseUrl.trim() : null;
-  if (baseUrl !== null && !/^https?:\/\//.test(baseUrl)) {
-    return NextResponse.json({ error: "baseUrl must start with http:// or https://" }, { status: 400 });
+  if (baseUrl !== null) {
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(baseUrl);
+    } catch {
+      parsed = null;
+    }
+    if (!parsed || !/^https?:$/.test(parsed.protocol)) {
+      return NextResponse.json({ error: "baseUrl must be an http:// or https:// URL" }, { status: 400 });
+    }
+    const hostError = await checkPublicHost(parsed.hostname);
+    if (hostError) return NextResponse.json({ error: `baseUrl ${hostError}` }, { status: 400 });
   }
   const model = typeof body.model === "string" && body.model.trim() !== "" ? body.model.trim().slice(0, 100) : null;
 

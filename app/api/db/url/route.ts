@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-import { activateUserDatabase, clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, removeUserDatabase, saveUserDatabaseUrl } from "@/lib/db/byo";
+import { activateUserDatabase, clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, listUserDatabases, removeUserDatabase, saveUserDatabaseUrl } from "@/lib/db/byo";
+import { checkPublicHost } from "@/lib/net/guard";
 import { poolFor } from "@/lib/db/neon";
 import { applyNeonSchema } from "@/lib/db/schema";
 import { createUserBranch, provisionConfigured } from "@/lib/db/neon-provision";
@@ -47,6 +48,10 @@ export async function POST(request: Request): Promise<Response> {
       return NextResponse.json({ error: "This deployment has no NEON_API_KEY set, so it cannot create databases." }, { status: 503 });
     }
     const admin = createAdminSupabase();
+    const owned = await listUserDatabases(admin, userId);
+    if (owned.length >= 3) {
+      return NextResponse.json({ error: "You already have 3 databases. Remove one before creating another." }, { status: 429 });
+    }
     try {
       const created = await createUserBranch(userId);
       await saveUserDatabaseUrl(admin, userId, created.url);
@@ -60,6 +65,20 @@ export async function POST(request: Request): Promise<Response> {
     return NextResponse.json({ error: "url must be a postgres:// connection string" }, { status: 400 });
   }
 
+  const admin = createAdminSupabase();
+  const existingDatabases = await listUserDatabases(admin, userId);
+  if (existingDatabases.length >= 10) {
+    return NextResponse.json({ error: "You already have 10 databases. Remove one first." }, { status: 429 });
+  }
+  let dbHost = "";
+  try {
+    dbHost = new URL(url).hostname;
+  } catch {
+    return NextResponse.json({ error: "url is not a valid connection string" }, { status: 400 });
+  }
+  const dbHostError = await checkPublicHost(dbHost);
+  if (dbHostError) return NextResponse.json({ error: `the database host ${dbHostError}` }, { status: 400 });
+
   try {
     const check = await poolFor(url).query("select 1 as ok");
     if (check.rows.length === 0) throw new Error("connection returned nothing");
@@ -70,7 +89,6 @@ export async function POST(request: Request): Promise<Response> {
   const schema = await applyNeonSchema(url);
   if (schema.failed) return NextResponse.json({ error: `schema setup failed: ${schema.failed}` }, { status: 500 });
 
-  const admin = createAdminSupabase();
   await saveUserDatabaseUrl(admin, userId, url);
   return NextResponse.json({ ok: true, tables: schema.tables, ...(await databaseSummary(admin, userId)) });
 }

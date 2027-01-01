@@ -12,12 +12,7 @@ export async function GET(): Promise<Response> {
   if (provider !== "neon") return NextResponse.json({ provider, ok: true, database: "supabase" });
   const client = neonClient();
   if (!client) return NextResponse.json({ provider, ok: false, error: "DATABASE_URL is not set" }, { status: 503 });
-  const result = await client.from("organizations").select("id", { count: "exact", head: true });
-  return NextResponse.json({
-    provider,
-    ok: result.error === null,
-    tables: 30,
-    organizations: result.count ?? 0,
-    error: result.error?.message ?? null,
-  });
+  const result = await client.from("organizations").select("id", { head: true });
+  // Public probe: say whether it answers, never how many rows or why not.
+  return NextResponse.json({ provider, ok: result.error === null });
 }

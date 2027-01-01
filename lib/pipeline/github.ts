@@ -1,5 +1,4 @@
 import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { x as extract } from "tar";
 import { readEnvTrimmed } from "../ai/env.ts";
 
@@ -175,11 +174,11 @@ export async function downloadArchive(
   const body = response.body;
   let extractedBytes = 0;
   let entryCount = 0;
-  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () => pipeline(
-    Readable.from(chunks(body)),
-    limit,
-    extract({
+  // tar 8 takes the archive as an input stream on the options object.
+  const input = Readable.from(chunks(body)).pipe(limit);
+  await withTimeout(what, ARCHIVE_TIMEOUT_MS, () => extract({
       cwd: directory,
+      input,
       strip: 1,
       strict: true,
       preservePaths: false,
@@ -209,8 +208,7 @@ export async function downloadArchive(
         }
         return true;
       },
-    }),
-  ));
+    }));
   return received;
 }
 
