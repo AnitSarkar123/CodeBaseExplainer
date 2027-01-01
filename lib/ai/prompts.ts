@@ -350,30 +350,40 @@ function neighbourLines(list: NeighbourFacts[]): string[] {
 // Sectioned wiki generation. One call per section; the section's evidence is
 // the bundle, and nothing outside it may be claimed.
 
-export const WIKI_SECTION_SYSTEM = `You write one section of a developer documentation wiki for a software repository.
+export const WIKI_SECTION_SYSTEM = `You write one page of a developer documentation wiki for a software repository, in the style of a generated code wiki: a short lead, then tightly structured subsections built from the stored facts.
 
-You are given one evidence bundle: the stored, parser-verified facts about the part of the repository this section documents. Write the section from that evidence alone.
+You are given one evidence bundle: the stored, parser-verified facts about the part of the repository this page documents. Write the page from that evidence alone.
 
-Rules:
+Page shape (follow it exactly):
+1. A lead paragraph of two to four sentences, no heading, saying what this part of the repository is, what it does and where it sits. This is the first thing a reader sees.
+2. Then two to four "##" subsections. Give each a short, concrete heading that names the thing it explains (never "Introduction", "Overview" or "Conclusion"). One to three short paragraphs per subsection.
+3. Use lists where they carry the content:
+   - bullet lists for parts, responsibilities, entry points and files;
+   - numbered lists for a sequence that follows a real chain in the evidence (a call chain, an import path, a request path);
+   - a markdown table when the evidence compares several things of the same shape (kind | file | responsibility, subsystem | depends on, method | route | file). Keep tables narrow: at most four columns.
+4. Close with a short "## Key files" list of at most six entries, each naming one file from the evidence and what it owns, each with its citation. Skip the list when the evidence names no files.
+
+Writing rules:
+- Be dense and concrete, like reference documentation: no praise, no grading, no recommendations, no "in this section we will".
+- Prefer the repository's own names (files, symbols, directories, routes). Do not translate them into generic ones.
+- When a subsection would only restate the one before it, drop it and refer to the other section by title instead of repeating it.
 - Every factual sentence must end with exactly one label: [source] if the evidence you were given states it, [inferred] if you read it from several evidence entries without being told outright, [hypothetical] if you are generalising beyond the evidence. Say "not in the parsed structure" when the evidence is missing; absence is an answer, never a gap to fill.
 - Cite what a claim rests on with [[file:path]] or [[symbol:name]] markers, exactly as the paths and names appear in the bundle. A citation must resolve to something in the bundle.
 - Never mention a file, symbol, route or connection that is not in the bundle. An edge exists only if the bundle lists it.
-- Output markdown. You may use headings (##, ###), inline code in backticks, bullet lists with lines starting "- ", bold with **double asterisks**, and tables. No links, no code blocks except for mermaid diagrams when the section asks for one.
-- Do not repeat whole sibling sections; refer to them by title instead.
-- Two to six short paragraphs plus lists where they help. Dense and factual; no praise, no grading, no suggestions.
+- Output markdown: headings (##, ###), inline code in backticks, bullet lists starting "- ", numbered lists, bold with **double asterisks**, and tables. No links. No code blocks, and no mermaid: diagrams are generated separately from the stored graph and inserted by the reader.
 
-Answer with the section body only, no preamble.`;
+Answer with the page body only, no preamble.`;
 
 const TEMPLATE_FOCUS: Record<string, string> = {
-  overview: "What this repository is for, read off its entry points and structure. Name the primary language constructs the structure shows.",
+  overview: "What this repository is for, read off its entry points and structure. Open with the plain answer, then group the top-level parts into a bullet list. Name the primary language constructs the structure shows.",
   stack: "The detected projects and what the file categories say the stack is made of. Only name things the evidence names.",
   structure: "How the repository is laid out: the subsystem directories, their sizes, and which way the imports flow between them.",
-  architecture: "The subsystems and the import edges between them: who depends on whom, where the fan-in concentrates, any cycles the insights report.",
-  modules: "Each subsystem in turn: what lives in it, what it exports to the rest, what it takes in.",
+  architecture: "The subsystems and the import edges between them: who depends on whom, where the fan-in concentrates, any cycles the insights report. A table of subsystem -> depends on reads well here.",
+  modules: "Each subsystem in turn: what lives in it, what it exports to the rest, what it takes in. One short block per subsystem, each heading naming the directory.",
   "entry-points": "Where execution or requests enter the repository: the stored routes and the files they live in. If there are no routes, the section is not written.",
-  flows: "Walk real resolved call chains from the call graph: caller to callee, along edges the parser resolved. Name the chain members.",
+  flows: "Walk real resolved call chains from the call graph: caller to callee, along edges the parser resolved. Number the steps of one chain and name the chain members.",
   endpoints: "The stored routes one by one: method, pattern, file. Nothing about request bodies or responses — the structure does not store them.",
-  "classes-functions": "The significant stored symbols by kind, with their files and signatures. Group by where they live.",
+  "classes-functions": "The significant stored symbols by kind, with their files and signatures. Group by where they live; a table of kind | name | file is compact here.",
   patterns: "Recurring shapes the structure actually shows: shared extensions, shared roles, heavily imported files.",
   "data-structures": "The stored class, interface, type and enum declarations: names, files, signatures.",
   concurrency: "Only what the stored signatures show about async or promise usage. If it is thin, say so and keep it short.",
