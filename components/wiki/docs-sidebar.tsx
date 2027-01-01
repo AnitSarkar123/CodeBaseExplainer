@@ -136,7 +136,7 @@ export function DocsSidebar({
   const coverage = modelTotal > 0 ? Math.round((modelStored / modelTotal) * 100) : 100;
 
   return (
-    <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col self-start border-r border-line">
+    <aside className="flex h-full min-h-0 w-64 shrink-0 flex-col border-r border-line">
       <div className="border-b border-line p-2">
         <input
           type="search"

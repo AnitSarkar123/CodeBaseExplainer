@@ -248,7 +248,7 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
   const generating = missing.length > 0;
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-[calc(100dvh-2.25rem)] min-h-0 flex-col overflow-hidden">
       <header className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-2">
         <h1 className="text-sm font-semibold">
           Documentation
@@ -315,7 +315,7 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
             metrics={data.metrics}
             jobs={jobByPath}
           />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
             {data.stale && (
               <div className="flex shrink-0 items-center gap-2 border-b border-line bg-raised px-3 py-1.5 text-xs">
                 <span className="font-mono text-[var(--outgoing)]">⚠ stale</span>
