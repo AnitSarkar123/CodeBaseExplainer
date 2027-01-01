@@ -9,7 +9,7 @@ import { MODE_CONFIGS, type WikiMode } from "./modes.ts";
 
 export type StructureFile = { path: string; fanIn: number; fanOut: number };
 export type StructureEdge = { source: string; target: string; kind: string };
-export type StructureSymbol = { name: string; kind: string; file: string; signature: string };
+export type StructureSymbol = { name: string; kind: string; file: string; signature: string; range?: { start: number; end: number } | null };
 
 export type Structure = {
   files: StructureFile[];

@@ -81,7 +81,7 @@ export type SectionBundle = {
   mode: string;
   dir: string | null;
   /** The subsystem's own files, with the symbols stored in them. */
-  files: Array<{ path: string; fanIn: number; fanOut: number; symbols: Array<{ name: string; kind: string; signature: string }> }>;
+  files: Array<{ path: string; fanIn: number; fanOut: number; symbols: Array<{ name: string; kind: string; signature: string; range?: { start: number; end: number } }> }>;
   /** Imports inside the subsystem, and the imports crossing its boundary. */
   internalEdges: Array<{ source: string; target: string }>;
   incoming: Array<{ source: string; target: string }>;
@@ -356,10 +356,16 @@ export const WIKI_SECTION_SYSTEM = `You write one page of a developer documentat
 You are given one evidence bundle: the stored, parser-verified facts about the part of the repository this page documents. Write the page from that evidence alone.
 
 Page shape (follow it exactly):
-0. Open with a "Relevant source files" bullet list of up to eight [[file:...]] entries naming the files of this bundle that the page draws on.
+0. Open the page with exactly this disclosure block, listing up to eight files from the bundle that the page draws on, one per line as a [[file:...]] marker:
+<details>
+<summary>Relevant source files</summary>
+
+- [[file:path]]
+</details>
+Write the block verbatim, with no text before it.
 1. A lead paragraph of two to four sentences, no heading, saying what this part of the repository is, what it does and where it sits. End it with a cross-reference sentence in the form "This page covers ... For ..., see <sibling section title>."
 2. Then two to four "##" subsections. Give each a short, concrete heading that names the thing it explains (never "Introduction", "Overview" or "Conclusion"). One to three short paragraphs per subsection. Use "###" for a sub-topic inside one of them, not for a new section.
-3. After a subsection's content, add one line listing the evidence files it rests on, in the form: Sources: [[file:path]] [[file:path]]. Keep it to the files that subsection actually used.
+3. After a subsection's content, add one line listing the evidence it rests on, like: Sources: [path:12-40], [path:7-19]. Use the exact bundle path and the line range the bundle gives for that symbol (its "range"). When the bundle gives no range for a file, cite it as [[file:path]] instead. Never invent a line number.
 4. Use lists where they carry the content:
    - bullet lists for parts, responsibilities, entry points and files;
    - numbered lists for a sequence that follows a real chain in the evidence (a call chain, an import path, a request path);

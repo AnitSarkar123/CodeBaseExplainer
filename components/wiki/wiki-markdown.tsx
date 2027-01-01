@@ -182,6 +182,34 @@ export function WikiMarkdown({ text, handlers = {} }: { text: string; handlers?:
       }
       continue;
     }
+    // A <details> "Relevant source files" block, written verbatim by the
+    // wiki prompt in the manner of a generated code wiki.
+    if (line.startsWith("<details")) {
+      const inner: string[] = [];
+      index++;
+      while (index < lines.length && !lines[index].startsWith("</details>")) {
+        inner.push(lines[index]);
+        index++;
+      }
+      index++;
+      const summaryLine = inner.find((entry) => entry.includes("<summary>")) ?? "";
+      const summary = summaryLine.replace(/<\/?summary>/g, "").trim();
+      const files = inner.filter((entry) => entry.trim() !== "" && entry !== summaryLine);
+      const k = `b${key++}`;
+      blocks.push(
+        <details key={k} className="my-3 rounded border border-line bg-surface px-2 py-1 text-xs">
+          <summary className="cursor-pointer text-fg-muted">{summary || "Relevant source files"}</summary>
+          <ul className="mt-1 space-y-0.5">
+            {files.map((entry, item) => (
+              <li key={`${k}-${item}`} className="font-mono">
+                {renderInline(entry.replace(/^[-*]\s*/, ""), handlers, `${k}-${item}`)}
+              </li>
+            ))}
+          </ul>
+        </details>,
+      );
+      continue;
+    }
     if (line.startsWith("|") && lines[index + 1]?.match(/^\|[\s-|]+\|$/)) {
       const rows: string[] = [];
       while (index < lines.length && lines[index].startsWith("|")) {

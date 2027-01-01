@@ -29,13 +29,19 @@ const BUNDLE_EDGE_CAP = 400;
 const BUNDLE_ROUTE_CAP = 100;
 const BUNDLE_CALL_CAP = 300;
 
+function readRange(value: unknown): { start: number; end: number } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const raw = value as { start?: unknown; end?: unknown };
+  return typeof raw.start === "number" && typeof raw.end === "number" ? { start: raw.start, end: raw.end } : null;
+}
+
 export async function loadStructure(db: Db, analysisId: string): Promise<Loaded> {
   const [analysis, files, edges, routes, symbols, calls] = await Promise.all([
     db.from("analyses").select("organization_id, project_id, commit_sha, detected_projects, projects(repo_owner, repo_name)").eq("id", analysisId).maybeSingle(),
     db.from("files").select("path,fan_in,fan_out").eq("analysis_id", analysisId).limit(FILE_CAP),
     db.from("edges").select("source:files!edges_source_file_id_organization_id_fkey(path),target:files!edges_target_file_id_organization_id_fkey(path),kind").eq("analysis_id", analysisId).limit(EDGE_CAP),
     db.from("routes").select("path,method,file:files(path)").eq("analysis_id", analysisId).limit(ROUTE_CAP),
-    db.from("symbols").select("name,kind,signature,file:files(path)").eq("analysis_id", analysisId).limit(SYMBOL_CAP),
+    db.from("symbols").select("name,kind,signature,source_range,file:files(path)").eq("analysis_id", analysisId).limit(SYMBOL_CAP),
     db.from("relationships").select("from_qualified_name,to_qualified_name").eq("analysis_id", analysisId).eq("kind", "call").eq("resolution_status", "resolved").limit(CALL_CAP),
   ]);
   for (const result of [analysis, files, edges, routes, symbols, calls]) {
@@ -55,7 +61,7 @@ export async function loadStructure(db: Db, analysisId: string): Promise<Loaded>
     files: (files.data ?? []).map((row) => ({ path: row.path, fanIn: row.fan_in ?? 0, fanOut: row.fan_out ?? 0 })).sort(byPath),
     edges: (edges.data ?? []).map((row) => ({ source: row.source?.path ?? "", target: row.target?.path ?? "", kind: String(row.kind ?? "import") })).sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target) || a.kind.localeCompare(b.kind)),
     routes: (routes.data ?? []).map((row) => ({ file: row.file?.path ?? "", method: row.method, pattern: row.path })).sort((a, b) => a.method.localeCompare(b.method) || a.pattern.localeCompare(b.pattern)),
-    symbols: (symbols.data ?? []).map((row) => ({ name: row.name, kind: row.kind, file: row.file?.path ?? "", signature: row.signature ?? "" })).sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
+    symbols: (symbols.data ?? []).map((row) => ({ name: row.name, kind: row.kind, file: row.file?.path ?? "", signature: row.signature ?? "", range: readRange(row.source_range) })).sort((a, b) => a.file.localeCompare(b.file) || a.name.localeCompare(b.name)),
     calls: (calls.data ?? []).map((row) => ({ caller: row.from_qualified_name, callee: row.to_qualified_name ?? "" })).sort((a, b) => a.caller.localeCompare(b.caller) || a.callee.localeCompare(b.callee)),
     projects: readProjects(analysis.data.detected_projects),
   };
@@ -141,7 +147,7 @@ export function buildBundle(
   for (const sym of structure.symbols) {
     if (!members.has(sym.file) || symbolBudget <= 0) continue;
     const list = symbolsByFile.get(sym.file) ?? [];
-    list.push({ name: sym.name, kind: sym.kind, signature: sym.signature });
+    list.push({ name: sym.name, kind: sym.kind, signature: sym.signature, ...(sym.range ? { range: sym.range } : {}) });
     symbolBudget--;
     symbolsByFile.set(sym.file, list);
   }

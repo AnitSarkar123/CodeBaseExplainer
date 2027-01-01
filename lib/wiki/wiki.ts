@@ -22,5 +22,17 @@ export function validateWikiCitations(
       dropped++;
     }
   }
+  // DeepWiki-style line-pinned citations: [path:start-end]. The path must be
+  // in this section's bundle and the range must be a sane ascending range.
+  for (const match of body.matchAll(/\[([^\]\s:]+\.\w+):(\d+)-(\d+)\]/g)) {
+    const [, path, start, end] = match;
+    const first = Number(start);
+    const last = Number(end);
+    if (paths.has(path) && first >= 1 && last >= first) {
+      if (!citations.some((citation) => citation.path === path)) citations.push({ path });
+    } else {
+      dropped++;
+    }
+  }
   return { citations, dropped };
 }
