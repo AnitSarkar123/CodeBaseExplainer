@@ -3,7 +3,7 @@ import type { VideoPlan } from "./plan.ts";
 
 // A self-contained storyboard page: the scene's own nodes and edges, the
 // plan's timing, a caption line and a progress bar. No framework and no
-// network — open it in a browser, or record it headlessly (see docs/video.md).
+// network — open it in a browser, or record it headlessly (see docs/planned/video.md).
 // The page only replays what the stored scene says; it is a drawing of the
 // repository's structure, not a recording of the program running.
 
