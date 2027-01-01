@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { stageLabel, type WikiJobStatus } from "@/lib/wiki/job-status";
 import { LEVEL_LABELS, levelCovers, sectionLevel, type ExplanationLevel } from "@/lib/wiki/levels";
 
@@ -120,12 +121,22 @@ export function DocsSidebar({
     { id: "diagrams", label: "Diagrams" },
   ];
 
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  function toggleChapter(id: string): void {
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   const modelTotal = metrics?.relevant_templates ?? planned.length;
   const modelStored = planned.filter((entry) => entry.kind !== "diagram" && storedByPath.has(entry.path)).length;
   const coverage = modelTotal > 0 ? Math.round((modelStored / modelTotal) * 100) : 100;
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col border-r border-line">
+    <aside className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col self-start border-r border-line">
       <div className="border-b border-line p-2">
         <input
           type="search"
@@ -152,13 +163,24 @@ export function DocsSidebar({
       </div>
 
       <nav aria-label="Documentation sections" className="min-h-0 flex-1 overflow-y-auto py-1">
-        {chapters.map((chapter) => {
+        {chapters.map((chapter, chapterIndex) => {
           const entries = visible.filter((entry) => chapterOf(entry.path) === chapter.id);
           if (entries.length === 0) return null;
+          const isCollapsed = collapsed.has(chapter.id);
           return (
             <div key={chapter.id}>
-              <p className="px-3 pb-1 pt-3 font-mono text-[0.625rem] uppercase tracking-wider text-fg-muted">{chapter.label}</p>
-              {entries.map((entry) => {
+              <button
+                type="button"
+                onClick={() => toggleChapter(chapter.id)}
+                aria-expanded={!isCollapsed}
+                className="flex w-full items-center gap-1 px-3 pb-1 pt-3 text-left font-mono text-[0.625rem] uppercase tracking-wider text-fg-muted hover:text-fg"
+              >
+                <span aria-hidden className="w-2">{isCollapsed ? "▸" : "▾"}</span>
+                <span>
+                  {chapterIndex + 1}. {chapter.label}
+                </span>
+              </button>
+              {!isCollapsed && entries.map((entry, entryIndex) => {
                 const row = storedByPath.get(entry.path);
                 const snippet = query && row ? firstMatchingLine(row.body, query) : null;
                 const job = jobs.get(entry.path);
@@ -175,7 +197,7 @@ export function DocsSidebar({
                         {row ? (MARK[row.verification_status] ?? "·") : "…"}
                       </span>
                       <span className={`truncate font-mono text-xs ${selectedPath === entry.path ? "text-fg" : "text-fg-muted"}`}>
-                        {entry.title}
+                        {chapterIndex + 1}.{entryIndex + 1} {entry.title}
                       </span>
                     </span>
                     {pending && (
