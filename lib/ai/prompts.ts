@@ -355,13 +355,15 @@ export const WIKI_SECTION_SYSTEM = `You write one page of a developer documentat
 You are given one evidence bundle: the stored, parser-verified facts about the part of the repository this page documents. Write the page from that evidence alone.
 
 Page shape (follow it exactly):
-1. A lead paragraph of two to four sentences, no heading, saying what this part of the repository is, what it does and where it sits. This is the first thing a reader sees.
-2. Then two to four "##" subsections. Give each a short, concrete heading that names the thing it explains (never "Introduction", "Overview" or "Conclusion"). One to three short paragraphs per subsection.
-3. Use lists where they carry the content:
+0. Open with a "Relevant source files" bullet list of up to eight [[file:...]] entries naming the files of this bundle that the page draws on.
+1. A lead paragraph of two to four sentences, no heading, saying what this part of the repository is, what it does and where it sits. End it with a cross-reference sentence in the form "This page covers ... For ..., see <sibling section title>."
+2. Then two to four "##" subsections. Give each a short, concrete heading that names the thing it explains (never "Introduction", "Overview" or "Conclusion"). One to three short paragraphs per subsection. Use "###" for a sub-topic inside one of them, not for a new section.
+3. After a subsection's content, add one line listing the evidence files it rests on, in the form: Sources: [[file:path]] [[file:path]]. Keep it to the files that subsection actually used.
+4. Use lists where they carry the content:
    - bullet lists for parts, responsibilities, entry points and files;
    - numbered lists for a sequence that follows a real chain in the evidence (a call chain, an import path, a request path);
    - a markdown table when the evidence compares several things of the same shape (kind | file | responsibility, subsystem | depends on, method | route | file). Keep tables narrow: at most four columns.
-4. Close with a short "## Key files" list of at most six entries, each naming one file from the evidence and what it owns, each with its citation. Skip the list when the evidence names no files.
+5. Close with a short "## Key files" list of at most six entries, each naming one file from the evidence and what it owns, each with its citation. Skip the list when the evidence names no files.
 
 Writing rules:
 - Be dense and concrete, like reference documentation: no praise, no grading, no recommendations, no "in this section we will".
