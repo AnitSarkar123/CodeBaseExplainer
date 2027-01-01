@@ -66,7 +66,6 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
   // poll callback, never from an effect: a section whose row comes back fresh,
   // or whose request timed out, stops spinning either way.
   const [regenerating, setRegenerating] = useState<Map<string, number>>(new Map());
-  const [generating, setGenerating] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const load = useCallback(async (): Promise<DocsData> => {
@@ -157,7 +156,6 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
 
   async function generate(): Promise<void> {
     setError(null);
-    setGenerating(true);
     const response = await fetch("/api/wiki", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -166,7 +164,6 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
     if (!response.ok) {
       const detail = (await response.json().catch(() => ({}))) as { error?: string };
       setError(detail.error ?? `planning the run failed (${response.status})`);
-      setGenerating(false);
       return;
     }
     const plan = (await response.json()) as { sections: PlannedSection[] };
@@ -181,7 +178,6 @@ export function WikiViewer({ analysisId }: { analysisId: string }) {
     setSelectedPath((current) => current ?? modelSections[0]?.sectionPath ?? diagrams[0]?.sectionPath ?? null);
     const loaded = await load().catch(() => data);
     if (loaded) setData(loaded);
-    setGenerating(false);
   }
 
   async function regenerateSection(path: string): Promise<void> {
