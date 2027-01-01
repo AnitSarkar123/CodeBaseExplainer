@@ -67,6 +67,12 @@ Then, all local:
 | **Kokoro** | Apache-2.0 (model + `kokoro-js`) | usable for local narration |
 | **Piper** | MIT engine, voices under their own (often CC-BY) licences | usable for local narration |
 
+## Storing the finished video (planned)
+
+Not built. The intended host is **Cloudinary** (free tier, upload via its SDK or
+unsigned preset) — the app would store only the asset URL next to the lesson.
+Until then the mp4 stays local in the git-ignored `videos/` folder.
+
 ## Resources
 
 - Chromium for capture: ~400 MB install, ~0.5–1 GB RAM.

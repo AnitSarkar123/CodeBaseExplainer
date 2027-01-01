@@ -30,3 +30,8 @@ and must not be labelled as, a recording of the program executing.
   timing, cue limits, subtitle serialisation and storyboard escaping.
 - No API route, no Edge Function and no Vercel function renders video; the
   app is unaware the feature exists.
+
+## Later (planned)
+
+Hosting the finished mp4 for learners is planned through Cloudinary; see
+`docs/planned/video.md`. Rendering and storage stay out of the app for now.

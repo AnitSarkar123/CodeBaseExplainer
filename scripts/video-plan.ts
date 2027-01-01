@@ -7,7 +7,7 @@
  * Writes videos/<analysis>-<lesson>/script.md, subtitles.srt, subtitles.vtt,
  * plan.json and storyboard.html. Rendering the storyboard to an mp4, voicing
  * the narration and burning the subtitles are separate local steps; see
- * docs/video.md. Nothing here runs in Vercel or a Supabase Edge Function.
+ * docs/planned/video.md. Nothing here runs in Vercel or a Supabase Edge Function.
  */
 
 import { mkdir, writeFile } from "node:fs/promises";
@@ -73,11 +73,11 @@ await writeFile(path.join(out, "storyboard.html"), storyboardHtml(scene, plan), 
 
 console.log(`wrote ${out}`);
 console.log(`  segments ${plan.segments.length}, cues ${plan.cues.length}, ${plan.totalSeconds.toFixed(1)}s, ${plan.width}x${plan.height}@${plan.fps}`);
-console.log("  next: docs/video.md — record storyboard.html, voice the script, mux with ffmpeg");
+console.log("  next: docs/planned/video.md — record storyboard.html, voice the script, mux with ffmpeg");
 
 const { spawnSync } = await import("node:child_process");
 for (const tool of ["ffmpeg", "piper"]) {
   const found = spawnSync(tool, ["--version"], { stdio: "ignore" }).status === 0;
-  console.log(`  ${tool}: ${found ? "found" : "not installed (optional, see docs/video.md)"}`);
+  console.log(`  ${tool}: ${found ? "found" : "not installed (optional, see docs/planned/video.md)"}`);
 }
 process.exit(0);
