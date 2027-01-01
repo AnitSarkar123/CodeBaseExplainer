@@ -96,3 +96,10 @@ body {
   background: var(--accent);
   animation: chat-caret 1s steps(1) infinite;
 }
+
+/* Wiki regeneration: a turning dot and a slow pulse while a run is planned. */
+@keyframes wiki-spin { to { transform: rotate(360deg); } }
+@keyframes wiki-working { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 35%, transparent); } 50% { box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 18%, transparent); } }
+.animate-wiki-spin { animation: wiki-spin 0.9s linear infinite; }
+.animate-wiki-working { animation: wiki-working 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .animate-wiki-spin, .animate-wiki-working { animation-duration: 0s; } }
