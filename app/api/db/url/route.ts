@@ -1,7 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 
-import { clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, saveUserDatabaseUrl } from "@/lib/db/byo";
+import { activateUserDatabase, clearUserDatabaseUrl, databaseEncryptionReady, databaseSummary, removeUserDatabase, saveUserDatabaseUrl } from "@/lib/db/byo";
 import { poolFor } from "@/lib/db/neon";
 import { applyNeonSchema } from "@/lib/db/schema";
 import { createUserBranch, provisionConfigured } from "@/lib/db/neon-provision";
@@ -30,11 +30,17 @@ export async function POST(request: Request): Promise<Response> {
   if (!databaseEncryptionReady()) {
     return NextResponse.json({ error: "AI_KEY_ENCRYPTION_SECRET is not configured on the server." }, { status: 503 });
   }
-  let body: { url?: unknown; create?: unknown };
+  let body: { url?: unknown; create?: unknown; activate?: unknown };
   try {
-    body = (await request.json()) as { url?: unknown; create?: unknown };
+    body = (await request.json()) as { url?: unknown; create?: unknown; activate?: unknown };
   } catch {
     return NextResponse.json({ error: "expected a JSON body" }, { status: 400 });
+  }
+  if (typeof body.activate === "string" && body.activate !== "") {
+    const admin = createAdminSupabase();
+    const changed = await activateUserDatabase(admin, userId, body.activate);
+    if (!changed) return NextResponse.json({ error: "database not found" }, { status: 404 });
+    return NextResponse.json({ ok: true, ...(await databaseSummary(admin, userId)) });
   }
   if (body.create === true) {
     if (!provisionConfigured()) {
@@ -69,9 +75,12 @@ export async function POST(request: Request): Promise<Response> {
   return NextResponse.json({ ok: true, tables: schema.tables, ...(await databaseSummary(admin, userId)) });
 }
 
-export async function DELETE(): Promise<Response> {
+export async function DELETE(request: Request): Promise<Response> {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  await clearUserDatabaseUrl(createAdminSupabase(), userId);
-  return NextResponse.json({ ok: true });
+  const id = new URL(request.url).searchParams.get("id");
+  const admin = createAdminSupabase();
+  if (id) await removeUserDatabase(admin, userId, id);
+  else await clearUserDatabaseUrl(admin, userId);
+  return NextResponse.json({ ok: true, ...(await databaseSummary(admin, userId)) });
 }

@@ -4,15 +4,27 @@ import type { Database } from "../supabase/database.types.ts";
 import { runWithDatabaseUrl } from "./scope.ts";
 
 // Bring-your-own-database: a signed-in learner can point their data at their
-// own Postgres (Neon) instance. The URL is encrypted at rest with the same
-// server-side secret as the AI key and is only ever read server-side.
+// own Postgres (Neon) instance, keep several such databases and switch which
+// one is active. URLs are encrypted at rest with the same server-side secret
+// as the AI key and are only ever read server-side.
 
 type Db = SupabaseClient<Database>;
+
+export type DatabaseEntry = {
+  id: string;
+  label: string;
+  host: string | null;
+  last4: string | null;
+  active: boolean;
+  updatedAt: string;
+};
 
 export type DatabaseSummary = {
   configured: boolean;
   host: string | null;
   updatedAt: string | null;
+  activeId: string | null;
+  databases: DatabaseEntry[];
 };
 
 function secretKey(): Buffer | null {
@@ -59,13 +71,86 @@ function hostOf(url: string): string | null {
   }
 }
 
-export async function saveUserDatabaseUrl(db: Db, userId: string, url: string): Promise<void> {
+/**
+ * Add (or refresh) a database and make it the active one. The same host is
+ * updated in place instead of being listed twice.
+ */
+export async function saveUserDatabaseUrl(db: Db, userId: string, url: string, label?: string): Promise<void> {
   const { ciphertext, last4 } = encrypt(url);
-  const { error } = await db.from("user_database_urls").upsert(
-    { user_id: userId, url_ciphertext: ciphertext, url_last4: last4, updated_at: new Date().toISOString() },
-    { onConflict: "user_id" },
-  );
+  const host = hostOf(url);
+  const now = new Date().toISOString();
+
+  const existing = host
+    ? await db.from("user_database_urls").select("id").eq("user_id", userId).eq("host", host).maybeSingle()
+    : { data: null };
+  await db.from("user_database_urls").update({ active: false }).eq("user_id", userId).eq("active", true);
+
+  if (existing.data) {
+    const { error } = await db
+      .from("user_database_urls")
+      .update({
+        url_ciphertext: ciphertext,
+        url_last4: last4,
+        ...(label ? { label } : {}),
+        active: true,
+        updated_at: now,
+      })
+      .eq("id", existing.data.id);
+    if (error) throw new Error(`saving the database URL failed: ${error.message}`);
+    return;
+  }
+
+  const { error } = await db.from("user_database_urls").insert({
+    user_id: userId,
+    url_ciphertext: ciphertext,
+    url_last4: last4,
+    label: label ?? host ?? "database",
+    host,
+    active: true,
+    updated_at: now,
+  });
   if (error) throw new Error(`saving the database URL failed: ${error.message}`);
+}
+
+export async function listUserDatabases(db: Db, userId: string): Promise<DatabaseEntry[]> {
+  const { data } = await db
+    .from("user_database_urls")
+    .select("id, label, host, url_last4, active, updated_at")
+    .eq("user_id", userId)
+    .order("active", { ascending: false })
+    .order("updated_at", { ascending: false });
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    label: row.label ?? row.host ?? "database",
+    host: row.host,
+    last4: row.url_last4,
+    active: row.active,
+    updatedAt: row.updated_at,
+  }));
+}
+
+export async function activateUserDatabase(db: Db, userId: string, id: string): Promise<boolean> {
+  const found = await db.from("user_database_urls").select("id").eq("id", id).eq("user_id", userId).maybeSingle();
+  if (!found.data) return false;
+  await db.from("user_database_urls").update({ active: false }).eq("user_id", userId).eq("active", true);
+  const { error } = await db
+    .from("user_database_urls")
+    .update({ active: true, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("user_id", userId);
+  return !error;
+}
+
+export async function removeUserDatabase(db: Db, userId: string, id: string): Promise<void> {
+  const target = await db.from("user_database_urls").select("active").eq("id", id).eq("user_id", userId).maybeSingle();
+  const { error } = await db.from("user_database_urls").delete().eq("id", id).eq("user_id", userId);
+  if (error) throw new Error(`removing the database failed: ${error.message}`);
+  if (target.data?.active) {
+    const rest = await listUserDatabases(db, userId);
+    if (rest[0]) {
+      await db.from("user_database_urls").update({ active: true }).eq("id", rest[0].id).eq("user_id", userId);
+    }
+  }
 }
 
 export async function clearUserDatabaseUrl(db: Db, userId: string): Promise<void> {
@@ -73,32 +158,36 @@ export async function clearUserDatabaseUrl(db: Db, userId: string): Promise<void
   if (error) throw new Error(`removing the database URL failed: ${error.message}`);
 }
 
+/** The active database's URL, or the most recently used one if none is marked. */
 export async function readUserDatabaseUrl(db: Db, userId: string): Promise<string | null> {
   const { data, error } = await db
     .from("user_database_urls")
     .select("url_ciphertext")
     .eq("user_id", userId)
+    .order("active", { ascending: false })
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .maybeSingle();
   if (error || !data) return null;
   return decrypt(data.url_ciphertext);
 }
 
 export async function databaseSummary(db: Db, userId: string): Promise<DatabaseSummary> {
-  const { data } = await db
-    .from("user_database_urls")
-    .select("url_ciphertext, updated_at")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (!data) return { configured: false, host: null, updatedAt: null };
-  const url = decrypt(data.url_ciphertext);
-  return { configured: url !== null, host: url ? hostOf(url) : null, updatedAt: data.updated_at };
+  const databases = await listUserDatabases(db, userId);
+  const active = databases.find((entry) => entry.active) ?? null;
+  return {
+    configured: active !== null,
+    host: active?.host ?? null,
+    updatedAt: active?.updatedAt ?? null,
+    activeId: active?.id ?? null,
+    databases,
+  };
 }
 
-/** Run a request or job against the learner's own database, when they have one. */
+/** Run a request or job against the learner's active database, when they have one. */
 export async function withUserDatabase<T>(db: Db, userId: string | null | undefined, fn: () => Promise<T>): Promise<T> {
   if (!userId) return fn();
   const url = await readUserDatabaseUrl(db, userId).catch(() => null);
   if (!url) return fn();
   return runWithDatabaseUrl(url, fn);
 }
-

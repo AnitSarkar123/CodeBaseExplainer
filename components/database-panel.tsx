@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-type DbStatus = { configured: boolean; host: string | null; updatedAt: string | null; encryptionConfigured?: boolean; provisionConfigured?: boolean };
+type DbEntry = { id: string; label: string; host: string | null; active: boolean };
+type DbStatus = {
+  configured: boolean;
+  host: string | null;
+  updatedAt: string | null;
+  databases?: DbEntry[];
+  encryptionConfigured?: boolean;
+  provisionConfigured?: boolean;
+};
 
 // The "use your own Postgres/Neon database" form. The URL is sent once to the
 // server, which validates it, creates the schema there and encrypts it.
@@ -74,10 +82,22 @@ export function DatabasePanel() {
     }
   }
 
-  async function remove() {
+  async function remove(id?: string) {
     setBusy(true);
-    await fetch("/api/db/url", { method: "DELETE" });
-    setMessage("Removed. Data will use the app's database again.");
+    await fetch(id ? `/api/db/url?id=${encodeURIComponent(id)}` : "/api/db/url", { method: "DELETE" });
+    setMessage(id ? "Removed. That database is no longer used." : "Removed. Data will use the app's database again.");
+    await load();
+    setBusy(false);
+  }
+
+  async function activate(id: string) {
+    setBusy(true);
+    const response = await fetch("/api/db/url", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ activate: id }),
+    });
+    if (!response.ok) setMessage("Could not switch databases.");
     await load();
     setBusy(false);
   }
@@ -161,10 +181,40 @@ export function DatabasePanel() {
           </span>
           {status?.configured && (
             <button type="button" onClick={() => void remove()} disabled={busy} className="rounded border border-line px-2 py-1 hover:bg-raised">
-              Remove database
+              Remove all databases
             </button>
           )}
         </div>
+        {status?.databases && status.databases.length > 0 && (
+          <ul className="mt-3 space-y-1">
+            {status.databases.map((entry) => (
+              <li key={entry.id} className="flex items-center gap-2 rounded border border-line bg-surface px-2 py-1">
+                <span className="min-w-0 flex-1 truncate font-mono text-[0.7rem]">{entry.label}</span>
+                {entry.active ? (
+                  <span className="text-accent">active</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => void activate(entry.id)}
+                    disabled={busy}
+                    title="Switch your account to this database"
+                    className="rounded border border-accent px-2 py-0.5 text-accent hover:bg-raised disabled:opacity-40"
+                  >
+                    Use this
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void remove(entry.id)}
+                  disabled={busy}
+                  className="rounded border border-line px-2 py-0.5 hover:bg-raised disabled:opacity-40"
+                >
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         {message && <p className="text-fg-muted">{message}</p>}
       </div>
     </div>
