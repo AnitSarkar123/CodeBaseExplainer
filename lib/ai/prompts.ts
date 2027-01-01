@@ -9,7 +9,7 @@ import type { JsonSchema } from "./client.ts";
 
 // Bump when a prompt's wording changes: it's part of every cache key, so old
 // answers stop matching rather than being served for a question no longer asked.
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 
 export type NeighbourFacts = {
   path: string;
