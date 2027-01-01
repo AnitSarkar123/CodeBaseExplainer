@@ -17,7 +17,8 @@
     "analyze": "node --env-file=.env.local scripts/analyze.ts",
     "prune": "node --env-file=.env --experimental-strip-types scripts/prune.ts",
     "neon:migrate": "node --env-file=.env --experimental-strip-types scripts/neon-migrate.ts",
-    "neon:smoke": "node --env-file=.env --experimental-strip-types scripts/neon-smoke.ts"
+    "neon:smoke": "node --env-file=.env --experimental-strip-types scripts/neon-smoke.ts",
+    "video:plan": "node --env-file=.env --experimental-strip-types scripts/video-plan.ts"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.7",
